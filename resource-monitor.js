@@ -12,7 +12,7 @@ if(!u.startsWith("/api/ptero/"))return false;
 const parts=u.split("/"),act=parts[3],id=parts[4];
 const json=(c,o)=>{res.writeHead(c,{"Content-Type":"application/json"});res.end(JSON.stringify(o));};
 const readBody=()=>new Promise(r=>{let b="";req.on("data",c=>b+=c);req.on("end",()=>{try{r(JSON.parse(b||"{}"));}catch(e){r({});}});});
-if(req.method==="GET"&&act==="my-servers"){json(200,require("./my-servers-helper")(readData(),String(qs.get("user")||"").trim().toLowerCase()));return true;}
+if(req.method==="GET"&&act==="my-servers"){json(200,require("./my-servers-helper")(readData(),String(qs.get("user")||"").trim().toLowerCase(),String(qs.get("currentSrv")||"").trim()));return true;}
 const d=readData(),s=findSrv(d,id);if(!s){json(404,{error:"Server tidak ditemukan"});return true;}
 const sp=path.join(SRV_DIR,String(s.id));
 if(req.method==="GET"&&act==="console"){const pi=require("./port-sync").syncPort(id)||{};let lines=[...(global.__imoLogs&&global.__imoLogs[id]?global.__imoLogs[id]:[])];const sl=path.join(sp,"server_log.txt");if(fs.existsSync(sl)){try{const a=fs.readFileSync(sl,"utf8").split(/\r?\n/).filter(Boolean).slice(-120);if(a.length)lines=a;}catch(e){}}json(200,{lines,port:pi.port||0,ip:pi.ip||""});return true;}
