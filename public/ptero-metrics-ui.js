@@ -10,5 +10,25 @@ let myCache=null;function curUser(){if(authHint&&authHint.u)return authHint.u;tr
 async function filterBridgeRows(){const u=curUser(),sm=(document.body.innerText||"").match(/ID:\s*(srv_[a-zA-Z0-9_-]+)/i),cs=sm?sm[1]:"";if(!u&&!cs)return;const key=u+"|"+cs;if(!myCache||myCache.k!==key){const r=await origFetch("/api/ptero/my-servers?user="+encodeURIComponent(u)+"&currentSrv="+encodeURIComponent(cs));if(r.ok)myCache={k:key,d:await r.json()};}if(!myCache)return;if(myCache.d.isAdmin){document.body.classList.add("imo-admin");return;}document.body.classList.remove("imo-admin");
 const allow=new Set(myCache.d.allowedIds||[]);if(cs)allow.add(cs);window.__imoAllowedSrvs=allow;document.querySelectorAll("div,li,tr,button,a").forEach(el=>{const tx=el.textContent||"";if(tx.includes("URL Lokal")||tx.includes("Bridge Key")||tx.includes("Alokasi Port")||tx.includes("Alamat:"))return;const m=tx.match(/\((srv_[a-zA-Z0-9_-]+)\)/);if(m&&!allow.has(m[1])&&el.querySelectorAll("div").length<=3)el.style.setProperty("display","none","important");});document.querySelectorAll("div,li,tr,button,a").forEach(el=>{const tx=el.textContent||"";if(tx.includes("URL Lokal")||tx.includes("Bridge Key")||tx.includes("Alokasi Port")||tx.includes("Alamat:"))return;const ids=tx.match(/srv_[a-zA-Z0-9_-]+/g)||[];if(ids.length===1&&!allow.has(ids[0]))el.style.display="none";});}
 async function syncConsole(){const m=(document.body.innerText||"").match(/ID:\s*(srv_[a-zA-Z0-9_-]+)/i);if(!m)return;try{const r=await origFetch("/api/ptero/console/"+m[1]);if(!r.ok)return;const d=await r.json();const term=[...document.querySelectorAll("pre,div")].find(el=>(el.textContent||"").includes("[ImoPanel] Ready")&&el.children.length<=80);if(!term||!Array.isArray(d.lines))return;const cur=term.textContent||"";let added=false;d.lines.forEach(l=>{if(l&&!cur.includes(l)){const row=document.createElement("div");row.textContent=l;row.style.cssText="white-space:pre-wrap;word-break:break-word;line-height:1.45";term.appendChild(row);added=true;}});if(added)term.scrollTop=term.scrollHeight;}catch(e){}}
-new MutationObserver(()=>filterBridgeRows()).observe(document.documentElement,{childList:true,subtree:true});setInterval(()=>{filterBridgeRows();syncConsole();},1000);window.addEventListener("load",()=>{filterBridgeRows();syncConsole();});
+new MutationObserver(()=>filterBridgeRows()).observe(document.documentElement,{childList:true,subtree:true});let lastLogSig="";
+function findTermBox(){
+  const inp=[...document.querySelectorAll("input")].find(i=>/perintah konsol|command/i.test((i.placeholder||"")+" "+(i.parentElement&&i.parentElement.textContent||"")));
+  if(inp){let box=inp.closest("form")?.previousElementSibling||inp.parentElement?.previousElementSibling;if(box&&box.offsetHeight>=120)return box;}
+  return [...document.querySelectorAll("pre,div")].filter(el=>(el.textContent||"").includes("[ImoPanel] Ready")&&el.offsetHeight>=120&&el.offsetHeight<=650&&!el.querySelector("canvas,input")).sort((a,b)=>a.querySelectorAll("*").length-b.querySelectorAll("*").length)[0]||null;
+}
+async function syncConsole(){
+  const m=(document.body.innerText||"").match(/ID:\s*(srv_[a-zA-Z0-9_-]+)/i);if(!m)return;
+  try{
+    const r=await origFetch("/api/ptero/console/"+m[1]);if(!r.ok)return;
+    const d=await r.json();if(!Array.isArray(d.lines)||!d.lines.length)return;
+    const term=findTermBox();if(!term)return;
+    term.style.maxHeight="340px";term.style.overflowY="auto";
+    const sig=m[1]+":"+d.lines.length+":"+d.lines[d.lines.length-1];if(sig===lastLogSig)return;lastLogSig=sig;
+    let host=term.querySelector("#imo-term-lines");
+    if(!host){host=document.createElement("div");host.id="imo-term-lines";host.style.cssText="margin-top:6px;font-family:ui-monospace,monospace;font-size:12px";term.appendChild(host);}
+    host.innerHTML=d.lines.map(l=>"<div style=\"white-space:pre-wrap;word-break:break-word;line-height:1.45\">"+l.replace(/&/g,"&amp;").replace(/</g,"&lt;")+"</div>").join("");
+    term.scrollTop=term.scrollHeight;
+  }catch(e){}
+}
+setInterval(()=>{filterBridgeRows();syncConsole();},1000);window.addEventListener("load",()=>{filterBridgeRows();syncConsole();});
 })();
