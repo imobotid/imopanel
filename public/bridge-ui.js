@@ -1,3 +1,4 @@
+/* __imoBridgeGuard */
 (function () {
   let bData = null;
   function ensureCard() {
