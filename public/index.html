@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ImoPanel - Pterodactyl Panel v1.11</title>
+    <script src="https://cdn.tailwindcss.com">
+        
+        
+        
+        
+        
+        // === GRAFIK TELEMETRY TRADING SVG REAL-TIME (100% AKTIF & LIVE) ===
+        const telemetryMaxPts = 32;
+        let cpuHistoryData = Array(telemetryMaxPts).fill(0);
+        let ramHistoryData = Array(telemetryMaxPts).fill(0);
+        let lastCpuMaxVal = 100;
+        let lastRamMaxVal = 512;
+
+        function getTradingTheme(ratio) {
+            if (ratio >= 0.78) return { stroke: '#ef4444', candle: 'rgba(239,68,68,0.65)' };
+            if (ratio >= 0.45) return { stroke: '#f59e0b', candle: 'rgba(245,158,11,0.55)' };
+            return { stroke: '#10b981', candle: 'rgba(16,185,129,0.45)' };
+        }
+
+        function renderSvgTradingChart(svgId, dataArr, maxVal, unit) {
+            const svg = document.getElementById(svgId);
+            if (!svg) return;
+            const W = 420, H = 180;
+            const padL = 46, padR = 10, padT = 14, padB = 18;
+            const plotW = W - padL - padR;
+            const plotH = H - padT - padB;
+            const safeMax = Math.max(1, Number(maxVal) || 100);
+
+            const latestVal = Number(dataArr[dataArr.length - 1]) || 0;
+            const theme = getTradingTheme(latestVal / safeMax);
+            const gradId = svgId + '_grad';
+
+            let out = '<defs><linearGradient id="' + gradId + '" x1="0" y1="0" x2="0" y2="1">' +
+                      '<stop offset="0%" stop-color="' + theme.stroke + '" stop-opacity="0.38"/>' +
+                      '<stop offset="100%" stop-color="#060911" stop-opacity="0.03"/>' +
+                      '</linearGradient></defs>';
+
+            // Grid horizontal + label angka sumbu Y
+            for (let i = 0; i <= 4; i++) {
+                const y = (padT + (plotH / 4) * i).toFixed(1);
+                const labelVal = Math.round(safeMax - (safeMax / 4) * i);
+                out += '<line x1="' + padL + '" y1="' + y + '" x2="' + (padL + plotW) + '" y2="' + y + '" stroke="#1e293b" stroke-width="1"/>';
+                out += '<text x="' + (padL - 6) + '" y="' + (Number(y) + 3) + '" fill="#94a3b8" font-size="10" font-family="monospace" text-anchor="end">' + labelVal + unit + '</text>';
+            }
+
+            // Grid vertikal
+            for (let j = 0; j <= 6; j++) {
+                const x = (padL + (plotW / 6) * j).toFixed(1);
+                out += '<line x1="' + x + '" y1="' + padT + '" x2="' + x + '" y2="' + (padT + plotH) + '" stroke="#1e293b" stroke-width="1"/>';
+            }
+
+            // Koordinat titik data
+            const pts = dataArr.map((v, idx) => {
+                const clamped = Math.min(safeMax, Math.max(0, Number(v) || 0));
+                const x = padL + (idx / (dataArr.length - 1)) * plotW;
+                const y = padT + plotH - (clamped / safeMax) * plotH;
+                return { x, y, val: clamped };
+            });
+
+            // Candle bars fluktuasi tiap detik
+            const barW = Math.max(4, (plotW / dataArr.length) * 0.48);
+            for (let i = 1; i < pts.length; i++) {
+                const prev = pts[i - 1];
+                const curr = pts[i];
+                const r = curr.val / safeMax;
+                let cFill = 'rgba(16, 185, 129, 0.35)';
+                if (r >= 0.78) cFill = 'rgba(239, 68, 68, 0.65)';
+                else if (r >= 0.45 || curr.val > prev.val * 1.12) cFill = 'rgba(245, 158, 11, 0.55)';
+
+                const barH = Math.max(3, (padT + plotH) - curr.y);
+                out += '<rect x="' + (curr.x - barW / 2).toFixed(1) + '" y="' + curr.y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + barH.toFixed(1) + '" fill="' + cFill + '"/>';
+            }
+
+            // Area gradien & garis utama
+            const linePath = pts.map((p, idx) => (idx === 0 ? 'M' : 'L') + p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join(' ');
+            const areaPath = linePath + ' L ' + pts[pts.length - 1].x.toFixed(1) + ' ' + (padT + plotH) + ' L ' + pts[0].x.toFixed(1) + ' ' + (padT + plotH) + ' Z';
+
+            out += '<path d="' + areaPath + '" fill="url(#' + gradId + ')"/>';
+            out += '<path d="' + linePath + '" fill="none" stroke="' + theme.stroke + '" stroke-width="2.4" stroke-linejoin="round"/>';
+
+            // Garis dashed level terkini & titik pulse
+            const lastPt = pts[pts.length - 1];
+            out += '<line x1="' + padL + '" y1="' + lastPt.y.toFixed(1) + '" x2="' + (padL + plotW) + '" y2="' + lastPt.y.toFixed(1) + '" stroke="' + theme.stroke + '" stroke-width="1" stroke-dasharray="4 3"/>';
+            out += '<circle cx="' + lastPt.x.toFixed(1) + '" cy="' + lastPt.y.toFixed(1) + '" r="4.2" fill="' + theme.stroke + '" stroke="#ffffff" stroke-width="1.3"/>';
+
+            svg.innerHTML = out;
+        }
+
+        function renderAllTelemetryCharts() {
+            renderSvgTradingChart('cpuTelemetrySvg', cpuHistoryData, lastCpuMaxVal, '%');
+            renderSvgTradingChart('ramTelemetrySvg', ramHistoryData, lastRamMaxVal, '');
+        }
+
+        function resetRealtimeCharts(cpuMax, ramMax) {
+            lastCpuMaxVal = cpuMax || 100;
+            lastRamMaxVal = ramMax || 512;
+            cpuHistoryData = Array(telemetryMaxPts).fill(0);
+            ramHistoryData = Array(telemetryMaxPts).fill(0);
+            renderAllTelemetryCharts();
+        }
+
+        function setBar(id, pct, defCls) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const v = Math.min(100, Math.max(0, pct));
+            el.style.width = v + '%';
+            el.className = (v >= 78 ? 'bg-rose-500' : v >= 45 ? 'bg-amber-500' : defCls) + ' h-full transition-all duration-300';
+        }
+
+        function onLiveStatsPacket(data) {
+            const cMax = Number(data.cpuLimit) || 100;
+            const rMax = Number(data.ramLimitMb) || 512;
+            lastCpuMaxVal = cMax;
+            lastRamMaxVal = rMax;
+
+            const cpuVal = Number(data.cpuPercent) || 0;
+            const ramVal = Number(data.ramUsedMb) || 0;
+            const cpuRatio = cMax > 0 ? (cpuVal / cMax) : 0;
+            const ramRatio = (Number(data.ramPercent) || 0) / 100;
+
+            const statCpu = document.getElementById('stat-cpu');
+            if (statCpu) statCpu.textContent = cpuVal.toFixed(1) + '% / ' + cMax + '%';
+
+            setBar('bar-cpu', cpuRatio * 100, 'bg-emerald-500');
+            setBar('bar-ram', Number(data.ramPercent) || 0, 'bg-emerald-500');
+            setBar('bar-disk', Number(data.diskPercent) || 0, 'bg-blue-500');
+
+            const pTxt = document.getElementById('stat-ping') ? document.getElementById('stat-ping').textContent : '0';
+            const pVal = parseInt(pTxt.replace(/[^0-9]/g, '')) || 0;
+            setBar('bar-ping', Math.min(100, pVal / 3), 'bg-emerald-400');
+
+            const cb = document.getElementById('chart-cpu-badge');
+            if (cb) {
+                cb.textContent = cpuVal.toFixed(1) + '% / ' + cMax + '%';
+                cb.className = 'text-[11px] font-mono px-2.5 py-0.5 border ' + (cpuRatio >= 0.78 ? 'text-rose-400 bg-rose-950/60 border-rose-700' : cpuRatio >= 0.45 ? 'text-amber-400 bg-amber-950/60 border-amber-700' : 'text-emerald-400 bg-emerald-950/60 border-emerald-700');
+            }
+            const rb = document.getElementById('chart-ram-badge');
+            if (rb) {
+                rb.textContent = ramVal + ' / ' + rMax + ' MB';
+                rb.className = 'text-[11px] font-mono px-2.5 py-0.5 border ' + (ramRatio >= 0.78 ? 'text-rose-400 bg-rose-950/60 border-rose-700' : ramRatio >= 0.45 ? 'text-amber-400 bg-amber-950/60 border-amber-700' : 'text-emerald-400 bg-emerald-950/60 border-emerald-700');
+            }
+
+            cpuHistoryData.push(cpuVal);
+            if (cpuHistoryData.length > telemetryMaxPts) cpuHistoryData.shift();
+
+            ramHistoryData.push(ramVal);
+            if (ramHistoryData.length > telemetryMaxPts) ramHistoryData.shift();
+
+            renderAllTelemetryCharts();
+        }
+
+        // Render grid awal langsung saat skrip dimuat
+        renderAllTelemetryCharts();
+        window.addEventListener('DOMContentLoaded', renderAllTelemetryCharts);
+
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { background-color: #090d16; color: #f8fafc; font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    </style>
+
+    
+
+
+<style id="ptero-clean-theme">
+  html, body { max-width: 100%; overflow-x: hidden; background-color: #0b1120 !important; }
+  *, *::before, *::after { border-radius: 0.45rem !important; }
+  .w-2.h-2, .w-3.h-3, circle { border-radius: 9999px !important; }
+</style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-blue-500 selection:text-white">
+
+    <!-- OVERLAY LOGIN -->
+    <div id="login-overlay" class="fixed inset-0 z-50 bg-[#090d16] flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-8 max-w-md w-full shadow-2xl space-y-6">
+            <div class="text-center space-y-2">
+                <div class="w-14 h-14 bg-blue-600 rounded-2xl mx-auto flex items-center justify-center text-white text-2xl font-bold shadow-lg shadow-blue-600/30">
+                    <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"/>
+                        <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+                        <line x1="12" y1="22.08" x2="12" y2="12"/>
+                        <circle cx="12" cy="12" r="2" fill="currentColor"/>
+                    </svg>
+                </div>
+                <h1 class="text-2xl font-bold text-white tracking-wide">ImoPanel</h1>
+                <p class="text-xs text-slate-400">Masuk untuk mengelola server bot WhatsApp 24/7</p>
+            </div>
+
+            <form id="login-form" action="javascript:void(0);" onsubmit="return handleLogin(event)" class="space-y-4">
+                <div class="space-y-1.5">
+                    <label class="block text-xs font-semibold text-slate-400 uppercase">Username</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-500">
+                            <i class="fa-solid fa-user"></i>
+                        </span>
+                        <input type="text" id="login-username" required placeholder="Username" value="" class="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-3 text-sm text-white focus:outline-none focus:border-blue-500">
+                    </div>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label class="block text-xs font-semibold text-slate-400 uppercase">Password</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-500">
+                            <i class="fa-solid fa-lock"></i>
+                        </span>
+                        <input type="password" id="login-password" required placeholder="••••••••" value="" class="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-3 text-sm text-white focus:outline-none focus:border-blue-500">
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-xl shadow-lg shadow-blue-600/20 transition text-sm">
+                    Login to ImoPanel
+                </button>
+            </form>
+            
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICATION CONTAINER -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 space-y-2 pointer-events-none"></div>
+
+    <!-- Top Navbar Dark Slate -->
+    <header class="bg-[#0f172a] border-b border-[#1e293b] sticky top-0 z-40 shadow-md">
+        <div style="width: 100%; max-width: 1200px; margin: 0 auto; padding: 12px 14px;" class="flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold shadow-lg shadow-blue-600/35">
+                    <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"/>
+                        <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+                        <line x1="12" y1="22.08" x2="12" y2="12"/>
+                        <circle cx="12" cy="12" r="2" fill="currentColor"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="font-bold text-base sm:text-lg text-white tracking-wide leading-tight">ImoPanel</h1>
+                    <p class="text-[10px] text-blue-400 font-semibold tracking-wider uppercase">Pterodactyl v1.11</p>
+                </div>
+            </div>
+
+            <div class="flex items-center space-x-2 sm:space-x-4">
+                <button id="nav-create-btn" onclick="openCreateModal()" class="bg-blue-600 hover:bg-blue-500 text-white font-medium px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm shadow-md shadow-blue-600/20 transition flex items-center space-x-1.5">
+                    <i class="fa-solid fa-plus text-xs"></i>
+                    <span class="whitespace-nowrap">New Server</span>
+                </button>
+                <div class="flex items-center space-x-2 bg-slate-900 border border-slate-700 px-2.5 py-1.5 whitespace-nowrap">
+                    <div class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
+                    <span id="nav-user-badge" class="text-xs font-semibold text-slate-200">admin</span>
+                </div>
+                <button onclick="logout()" class="text-slate-400 hover:text-rose-400 p-2 rounded-lg transition text-sm" title="Logout">
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Tab Navigasi Atas -->
+        <div style="width: 100%; max-width: 1200px; margin: 0 auto;" class="px-3 sm:px-4 flex space-x-1 sm:space-x-6 overflow-x-auto border-t border-[#1e293b] bg-[#090d16]/80">
+            <button onclick="switchTab('servers')" id="tab-btn-servers" class="px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-blue-500 text-blue-400 flex items-center space-x-2 whitespace-nowrap transition">
+                <i class="fa-solid fa-server w-4"></i>
+                <span>Servers</span>
+            </button>
+            <button onclick="switchTab('nodes')" id="tab-btn-nodes" class="px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center space-x-2 whitespace-nowrap transition">
+                <i class="fa-solid fa-network-wired w-4"></i>
+                <span>Nodes</span>
+            </button>
+            <button onclick="switchTab('users')" id="tab-btn-users" class="px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center space-x-2 whitespace-nowrap transition">
+                <i class="fa-solid fa-users w-4"></i>
+                <span>Pengguna</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main style="width: 100%; max-width: 1200px; margin: 0 auto; padding: 12px 14px;" class="flex-1 space-y-6">
+
+        <!-- Tab 1: Servers -->
+        <div id="page-servers" class="space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-slate-900/60 border border-slate-800/80 p-5 rounded-2xl shadow-xl">
+                <div>
+                    <h2 class="text-lg font-bold text-white flex items-center space-x-2">
+                        <i class="fa-solid fa-server text-blue-500"></i>
+                        <span>System Servers</span>
+                    </h2>
+                    <p class="text-xs text-slate-400 mt-0.5">Daftar instance bot WhatsApp yang berjalan dengan Auto-Online 24/7.</p>
+                </div>
+                <div class="flex items-center space-x-3 text-xs">
+                    <div class="bg-slate-950 px-3 py-2 rounded-xl border border-slate-800 flex items-center space-x-2">
+                        <span class="text-slate-400">WebSocket Ping:</span>
+                        <span id="ping-display" class="font-mono text-emerald-400 font-bold">0 ms</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Grid Server Cards -->
+            <div id="servers-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <!-- Diisi via JS -->
+            </div>
+        </div>
+
+        <!-- Tab 2: Nodes & Ports -->
+        <div id="page-nodes" class="space-y-6 hidden">
+            <div class="bg-slate-900/60 border border-slate-800/80 p-5 rounded-2xl shadow-xl">
+                <h2 class="text-lg font-bold text-white flex items-center space-x-2">
+                    <i class="fa-solid fa-network-wired text-blue-500"></i>
+                    <span>Nodes & Ports Management</span>
+                </h2>
+                <p class="text-xs text-slate-400 mt-0.5">Pengelolaan node Dieng-Node-01 dan alokasi port 25566-25570.</p>
+            </div>
+
+            <div class="bg-[#111827] border border-[#2d3748] rounded-2xl p-6 shadow-xl space-y-6">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-10 h-10 rounded-xl bg-blue-600/10 border border-blue-500/20 text-blue-400 flex items-center justify-center font-bold text-lg">
+                            <i class="fa-solid fa-server"></i>
+                        </div>
+                        <div>
+                            <div class="flex items-center space-x-2">
+                                <h3 class="font-bold text-white text-base">Dieng-Node-01</h3>
+                                <span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[10px] font-semibold px-2 py-0.5 rounded-full">Online</span>
+                            </div>
+                            <p class="text-xs text-slate-400 font-mono mt-0.5">IP: 127.0.0.1 • FQDN: panel.domainanda.com</p>
+                        </div>
+                    </div>
+                    <span class="text-xs font-mono text-slate-400 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800">Daemon v1.11.5</span>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="bg-[#1e293b] p-4 rounded-xl border border-[#2d3748] space-y-2">
+                        <div class="flex justify-between text-xs font-semibold">
+                            <span class="text-slate-400">Memory Allocation (RAM)</span>
+                            <span id="node-ram-text" class="text-white font-mono">1024 MB / 3500 MB</span>
+                        </div>
+                        <div class="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden">
+                            <div id="node-ram-bar" class="bg-blue-500 h-full rounded-full transition-all duration-500" style="width: 30%;"></div>
+                        </div>
+                    </div>
+                    <div class="bg-[#1e293b] p-4 rounded-xl border border-[#2d3748] space-y-2">
+                        <div class="flex justify-between text-xs font-semibold">
+                            <span class="text-slate-400">Disk Allocation (Storage)</span>
+                            <span id="node-disk-text" class="text-white font-mono">2000 MB / 10000 MB</span>
+                        </div>
+                        <div class="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden">
+                            <div id="node-disk-bar" class="bg-emerald-500 h-full rounded-full transition-all duration-500" style="width: 20%;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-3 pt-2">
+                    <div class="flex justify-between items-center">
+                        <h4 class="text-sm font-bold text-white uppercase tracking-wider">Port Allocations (25566 - 25570)</h4>
+                    </div>
+                    <div id="ports-badge-container" class="flex flex-wrap gap-2.5">
+                        <span class="bg-[#1e293b] border border-[#2d3748] text-blue-400 px-3 py-1.5 rounded-xl font-mono text-xs font-bold">25566 (Assigned)</span>
+                        <span class="bg-[#1e293b] border border-[#2d3748] text-blue-400 px-3 py-1.5 rounded-xl font-mono text-xs font-bold">25567 (Assigned)</span>
+                        <span class="bg-[#1e293b] border border-[#2d3748] text-slate-400 px-3 py-1.5 rounded-xl font-mono text-xs font-bold">25568 (Available)</span>
+                        <span class="bg-[#1e293b] border border-[#2d3748] text-slate-400 px-3 py-1.5 rounded-xl font-mono text-xs font-bold">25569 (Available)</span>
+                        <span class="bg-[#1e293b] border border-[#2d3748] text-slate-400 px-3 py-1.5 rounded-xl font-mono text-xs font-bold">25570 (Available)</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab 3: Users (Admin Only) -->
+        <div id="page-users" class="space-y-6 hidden">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-slate-900/60 border border-slate-800/80 p-5 rounded-2xl shadow-xl">
+                <div>
+                    <h2 class="text-lg font-bold text-white flex items-center space-x-2">
+                        <i class="fa-solid fa-users text-blue-500"></i>
+                        <span>Role-Based Access Control (Users)</span>
+                    </h2>
+                    <p class="text-xs text-slate-400 mt-0.5">Kelola akun pengguna, hak akses admin atau user, dan isolasi server terikat.</p>
+                </div>
+                <button onclick="openCreateUserModal()" class="bg-blue-600 hover:bg-blue-500 text-white font-medium px-4 py-2.5 rounded-xl text-xs sm:text-sm shadow-md shadow-blue-600/20 transition flex items-center space-x-1.5">
+                    <i class="fa-solid fa-user-plus text-xs"></i>
+                    <span>+ Create User</span>
+                </button>
+            </div>
+
+            <!-- Daftar User Aktif -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="users-grid">
+                <!-- Diisi via JS -->
+            </div>
+        </div>
+
+        <!-- Tab 4: Detail Server -->
+        <div id="page-server-detail" class="hidden space-y-5">
+    <!-- Header Detail Server -->
+    <div class="bg-[#0f172a] border border-slate-800 p-4 sm:p-5 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div class="space-y-1">
+        <div class="flex items-center space-x-2.5">
+          <button onclick="switchTab('servers')" class="text-xs text-slate-400 hover:text-white bg-slate-900 border border-slate-800 px-2.5 py-1"><i class="fa-solid fa-arrow-left mr-1"></i>Kembali</button>
+          <h2 id="detail-server-name" class="text-base sm:text-lg font-bold text-white">Nama Server</h2>
+          <span id="detail-server-status" class="px-2.5 py-0.5 text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700 flex items-center space-x-1.5"><span>MEMUAT</span></span>
+        </div>
+        <p class="text-xs text-slate-400 font-mono">Alamat: <span class="text-slate-200">127.0.0.1:<span id="detail-server-port">0</span></span> • ID: <span id="detail-server-id">-</span></p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="controlActiveServer('start')" class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-3.5 py-2 text-xs">Nyalakan</button>
+        <button onclick="controlActiveServer('restart')" class="bg-amber-600 hover:bg-amber-500 text-white font-semibold px-3.5 py-2 text-xs">Mulai Ulang</button>
+        <button onclick="controlActiveServer('stop')" class="bg-rose-600 hover:bg-rose-500 text-white font-semibold px-3.5 py-2 text-xs">Matikan</button>
+        <button onclick="controlActiveServer('kill')" class="bg-rose-950 hover:bg-rose-900 text-rose-200 border border-rose-700 font-semibold px-3 py-2 text-xs">Paksa Mati (Kill)</button>
+      </div>
+    </div>
+
+    <!-- Sub-Navigasi Server -->
+    <div class="flex items-center space-x-1.5 overflow-x-auto bg-[#0f172a] border border-slate-800 p-1.5">
+      <button onclick="switchServerSubTab('console')" id="subtab-btn-console" class="px-4 py-2 text-xs sm:text-sm font-semibold bg-blue-600 text-white flex items-center space-x-2 whitespace-nowrap"><i class="fa-solid fa-terminal"></i><span>Konsol</span></button>
+      <button onclick="switchServerSubTab('files')" id="subtab-btn-files" class="px-4 py-2 text-xs sm:text-sm font-semibold text-slate-400 hover:text-white flex items-center space-x-2 whitespace-nowrap"><i class="fa-solid fa-folder-open"></i><span>Manajer File</span></button>
+      <button onclick="switchServerSubTab('network')" id="subtab-btn-network" class="px-4 py-2 text-xs sm:text-sm font-semibold text-slate-400 hover:text-white flex items-center space-x-2 whitespace-nowrap"><i class="fa-solid fa-network-wired"></i><span>Jaringan & Port</span></button>
+      <button onclick="switchServerSubTab('startup')" id="subtab-btn-startup" class="px-4 py-2 text-xs sm:text-sm font-semibold text-slate-400 hover:text-white flex items-center space-x-2 whitespace-nowrap"><i class="fa-solid fa-sliders"></i><span>Startup & Pengaturan</span></button>
+    </div>
+    <!-- SUBTAB 1: KONSOL -->
+    <div id="subpage-console" class="space-y-4">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-[#0f172a] border border-slate-800 p-4 space-y-2">
+          <div class="text-[11px] font-semibold text-slate-400">Latensi Koneksi</div>
+          <div id="stat-ping" class="text-base sm:text-lg font-mono font-bold text-white">-- ms</div>
+          <div class="w-full bg-slate-950 h-1.5"><div id="bar-ping" class="bg-emerald-400 h-full" style="width:15%"></div></div>
+        </div>
+        <div class="bg-[#0f172a] border border-slate-800 p-4 space-y-2">
+          <div class="text-[11px] font-semibold text-slate-400">Beban Prosesor (CPU)</div>
+          <div id="stat-cpu" class="text-base sm:text-lg font-mono font-bold text-white">0.0% / 100%</div>
+          <div class="w-full bg-slate-950 h-1.5"><div id="bar-cpu" class="bg-blue-500 h-full" style="width:0%"></div></div>
+        </div>
+        <div class="bg-[#0f172a] border border-slate-800 p-4 space-y-2">
+          <div class="text-[11px] font-semibold text-slate-400">Penggunaan Memori (RAM)</div>
+          <div id="stat-ram" class="text-base sm:text-lg font-mono font-bold text-white">0 MB (0%)</div>
+          <div class="w-full bg-slate-950 h-1.5"><div id="bar-ram" class="bg-emerald-500 h-full" style="width:0%"></div></div>
+        </div>
+        <div class="bg-[#0f172a] border border-slate-800 p-4 space-y-2">
+          <div class="text-[11px] font-semibold text-slate-400">Penyimpanan (Disk)</div>
+          <div id="stat-disk" class="text-base sm:text-lg font-mono font-bold text-white">0 MB (0%)</div>
+          <div class="w-full bg-slate-950 h-1.5"><div id="bar-disk" class="bg-indigo-500 h-full" style="width:0%"></div></div>
+        </div>
+      </div>
+
+      <!-- Terminal Konsol -->
+      <div class="bg-[#090d16] border border-slate-800 shadow-xl overflow-hidden">
+        <div class="bg-[#0f172a] border-b border-slate-800 px-4 py-2.5 flex items-center justify-between">
+          <span class="text-xs font-semibold text-slate-300">Terminal Langsung</span>
+          <div class="flex items-center space-x-2">
+            <button onclick="runNpmInstall()" class="text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1">Pasang Paket (npm install)</button>
+            <button onclick="clearConsoleLogs()" class="text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1">Bersihkan Layar</button>
+          </div>
+        </div>
+        <pre id="terminal-output" class="p-4 h-72 sm:h-80 overflow-y-auto font-mono text-xs text-slate-200 whitespace-pre-wrap leading-relaxed">[ImoPanel] Menghubungkan ke konsol...</pre>
+        <div class="border-t border-slate-800 bg-[#0f172a] p-2.5 flex items-center space-x-2">
+          <span class="text-blue-400 font-mono text-xs pl-2">&gt;</span>
+          <input type="text" id="terminal-input" onkeydown="handleTerminalKey(event)" placeholder="Ketik perintah konsol lalu tekan Enter..." class="flex-1 bg-transparent text-xs font-mono text-white focus:outline-none">
+          <button onclick="sendTerminalCommand()" class="bg-blue-600 hover:bg-blue-500 text-white font-semibold px-3.5 py-1.5 text-xs">Kirim</button>
+        </div>
+      </div>
+
+      <!-- Grafik Real-Time -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-[#0f172a] border border-slate-800 p-4 space-y-2.5">
+          <div class="flex items-center justify-between"><span class="text-xs font-semibold text-slate-200">Grafik CPU</span><span id="chart-cpu-badge" class="text-xs font-mono text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5">0.0% / 100%</span></div>
+          <div class="w-full h-40 bg-[#0b1120] border border-slate-800/80 p-1"><svg id="cpuTelemetrySvg" viewBox="0 0 460 170" preserveAspectRatio="none" class="w-full h-full block"></svg></div>
+        </div>
+        <div class="bg-[#0f172a] border border-slate-800 p-4 space-y-2.5">
+          <div class="flex items-center justify-between"><span class="text-xs font-semibold text-slate-200">Grafik Memori (RAM)</span><span id="chart-ram-badge" class="text-xs font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5">0 / 512 MB</span></div>
+          <div class="w-full h-40 bg-[#0b1120] border border-slate-800/80 p-1"><svg id="ramTelemetrySvg" viewBox="0 0 460 170" preserveAspectRatio="none" class="w-full h-full block"></svg></div>
+        </div>
+      </div>
+    </div>
+    <!-- SUBTAB 2: MANAJER FILE -->
+    <div id="subpage-files" class="hidden space-y-4">
+      <div class="bg-[#0f172a] border border-slate-800 p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div class="text-xs font-mono text-slate-300">Direktori: <span id="current-path-display" class="text-blue-400 font-bold">/</span></div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <label class="bg-blue-600 hover:bg-blue-500 text-white font-semibold px-3 py-1.5 text-xs cursor-pointer">Unggah File<input type="file" multiple onchange="handleFileUpload(this)" class="hidden"></label>
+            <button onclick="openNewFileModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 text-xs">+ File Baru</button>
+            <button onclick="openNewFolderModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 text-xs">+ Folder Baru</button>
+            <button onclick="archiveSelectedFiles()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 text-xs">Arsipkan (.zip)</button>
+            <button onclick="deleteSelectedFiles()" class="bg-rose-950 hover:bg-rose-900 text-rose-300 border border-rose-800 px-3 py-1.5 text-xs">Hapus Terpilih</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto border border-slate-800">
+          <table class="w-full text-left text-xs">
+            <thead><tr class="bg-slate-950 border-b border-slate-800 text-slate-400"><th class="p-3 w-8 text-center"><input type="checkbox" onchange="toggleSelectAllFiles(this)"></th><th class="p-3">Nama File / Folder</th><th class="p-3">Ukuran</th><th class="p-3">Diubah</th><th class="p-3 text-right">Aksi</th></tr></thead>
+            <tbody id="file-list-tbody" class="divide-y divide-slate-800 font-mono"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- SUBTAB 3: JARINGAN & PORT -->
+    <div id="subpage-network" class="hidden space-y-4">
+      <div class="bg-[#0f172a] border border-slate-800 p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+          <div><h3 class="text-sm font-bold text-white">Alokasi Port Jaringan</h3><p class="text-xs text-slate-400">Alamat koneksi IP & Port untuk server ini.</p></div>
+          <form id="server-add-port-form" action="javascript:void(0);" onsubmit="return addServerPort(event)" class="flex items-center space-x-2">
+            <input type="number" id="server-new-port-input" required min="1024" max="65535" placeholder="Contoh: 3048" class="w-32 bg-slate-950 border border-slate-700 px-3 py-1.5 font-mono text-xs text-white">
+            <label class="text-xs text-slate-300 flex items-center space-x-1"><input type="checkbox" id="server-new-port-primary"><span>Utama</span></label>
+            <button type="submit" class="bg-blue-600 text-white font-semibold px-3 py-1.5 text-xs">+ Tambah</button>
+          </form>
+        </div>
+        <div id="server-ports-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+    </div>
+
+    <!-- SUBTAB 4: STARTUP & PENGATURAN -->
+    <div id="subpage-startup" class="hidden space-y-4">
+      <form onsubmit="saveServerStartupSettings(event)" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-[#0f172a] border border-slate-800 p-5 space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3"><h3 class="text-sm font-bold text-white">Pengaturan Startup & Runtime</h3><span class="text-[10px] px-2 py-0.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Dapat Diubah</span></div>
+          <div class="space-y-1.5"><label class="block text-xs font-semibold text-slate-400">Jenis Aplikasi / Runtime</label><select id="edit-server-egg" onchange="onEditEggChange()" class="w-full bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white"><option value="nodejs">Node.js (Bot WhatsApp / Web / Script)</option><option value="samp">GTA San Andreas Multiplayer (SA:MP)</option></select></div>
+          <div class="space-y-1.5"><label class="block text-xs font-semibold text-slate-400">Perintah Jalankan (Startup Command)</label><input type="text" id="edit-startup-cmd" required class="w-full bg-slate-950 border border-slate-800 px-3 py-2 font-mono text-xs text-white"></div>
+          <button type="submit" class="bg-blue-600 hover:bg-blue-500 text-white font-semibold px-4 py-2 text-xs">Simpan Startup</button>
+        </div>
+        <div class="bg-[#0f172a] border border-slate-800 p-5 space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3"><h3 class="text-sm font-bold text-white">Batas Sumber Daya (Spesifikasi)</h3><span id="limits-lock-badge" class="text-[10px] px-2 py-0.5 bg-amber-500/10 text-amber-400 border border-amber-500/20">Khusus Admin</span></div>
+          <div class="grid grid-cols-3 gap-2.5">
+            <div><label class="block text-[11px] text-slate-400 mb-1">Batas CPU (%)</label><input type="number" id="edit-cpu-limit" class="w-full bg-slate-950 border border-slate-800 px-2.5 py-2 font-mono text-xs text-white disabled:opacity-50"></div>
+            <div><label class="block text-[11px] text-slate-400 mb-1">RAM (MB)</label><input type="number" id="edit-ram-limit" class="w-full bg-slate-950 border border-slate-800 px-2.5 py-2 font-mono text-xs text-white disabled:opacity-50"></div>
+            <div><label class="block text-[11px] text-slate-400 mb-1">Disk (MB)</label><input type="number" id="edit-disk-limit" class="w-full bg-slate-950 border border-slate-800 px-2.5 py-2 font-mono text-xs text-white disabled:opacity-50"></div>
+          </div>
+          <div id="admin-limits-actions" class="flex items-center justify-between pt-2">
+            <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-4 py-2 text-xs">Simpan Spesifikasi</button>
+            <button type="button" id="btn-delete-server" onclick="deleteActiveServer()" class="bg-rose-600/20 hover:bg-rose-600 text-rose-400 hover:text-white border border-rose-500/30 font-semibold px-3 py-2 text-xs">Hapus Server</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+</main>
+
+
+    <!-- MODAL CREATE SERVER (Dengan dropdown Owner / Pemilik Server untuk Admin) -->
+    <div id="create-modal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 p-6 max-w-md w-full shadow-2xl space-y-5 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 class="text-base font-bold text-white flex items-center space-x-2">
+                    <i class="fa-solid fa-plus-circle text-blue-500"></i>
+                    <span>Buat Server Baru</span>
+                </h3>
+                <button onclick="closeCreateModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+
+            <form id="create-form" onsubmit="createServer(event)" class="space-y-4">
+                <div class="space-y-1.5">
+                    <label class="block text-xs font-semibold text-slate-400 uppercase">Nama Server</label>
+                    <input type="text" id="create-name" required placeholder="Bot WhatsApp / GTA SA:MP RP" class="w-full bg-slate-950 border border-slate-800 px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500">
+                </div>
+                <div class="space-y-1.5">
+                    <label class="block text-xs font-semibold text-slate-400 uppercase">Server Type (Egg Preset)</label>
+                    <select id="create-egg" onchange="onCreateEggChange()" class="w-full bg-slate-950 border border-slate-800 px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500">
+                        <option value="nodejs">Node.js (Bot WhatsApp / Web App)</option>
+                        <option value="samp">GTA San Andreas Multiplayer (SA:MP Linux)</option>
+                    </select>
+                </div>
+                <div class="space-y-1.5" id="create-owner-group">
+                    <label class="block text-xs font-semibold text-slate-400 uppercase">Owner / Pemilik Server</label>
+                    <select id="create-owner" class="w-full bg-slate-950 border border-slate-800 px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500">
+                    </select>
+                    <p class="text-[11px] text-slate-400">Server otomatis masuk ke akun user terpilih sesuai tipe & limit di bawah.</p>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="sm:col-span-2 space-y-1.5">
+                        <label class="block text-xs font-semibold text-slate-400 uppercase">Startup Command</label>
+                        <input type="text" id="create-startup" value="node index.js" class="w-full bg-slate-950 border border-slate-800 px-3 py-2.5 font-mono text-xs text-white focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div class="space-y-1.5">
+                        <label class="block text-xs font-semibold text-slate-400 uppercase">Port (Opsional)</label>
+                        <input type="number" id="create-port" placeholder="Auto" min="1024" max="65535" class="w-full bg-slate-950 border border-slate-800 px-3 py-2.5 font-mono text-xs text-white focus:outline-none focus:border-blue-500">
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-3">
+                    <div class="space-y-1.5">
+                        <label class="block text-xs font-semibold text-slate-400 uppercase">CPU Limit (%)</label>
+                        <input type="number" id="create-cpu" value="100" min="5" max="400" class="w-full bg-slate-950 border border-slate-800 px-3 py-2.5 font-mono text-xs text-white focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div class="space-y-1.5">
+                        <label class="block text-xs font-semibold text-slate-400 uppercase">RAM (MB)</label>
+                        <input type="number" id="create-ram" value="512" class="w-full bg-slate-950 border border-slate-800 px-3 py-2.5 font-mono text-xs text-white focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div class="space-y-1.5">
+                        <label class="block text-xs font-semibold text-slate-400 uppercase">Disk (MB)</label>
+                        <input type="number" id="create-disk" value="1000" class="w-full bg-slate-950 border border-slate-800 px-3 py-2.5 font-mono text-xs text-white focus:outline-none focus:border-blue-500">
+                    </div>
+                </div>
+
+                <div class="flex justify-end space-x-3 pt-4 border-t border-slate-800">
+                    <button type="button" onclick="closeCreateModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 text-xs font-semibold transition">Batal</button>
+                    <button type="submit" class="bg-blue-600 hover:bg-blue-500 text-white px-6 py-2.5 text-xs font-bold transition shadow-md shadow-blue-600/20">Buat Server</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL CREATE / EDIT USER -->
+    <div id="user-modal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4">
+        <div class="bg-[#111827] border border-[#2d3748] p-6 max-w-lg w-full shadow-2xl space-y-5 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 id="user-modal-title" class="text-base font-bold text-white flex items-center space-x-2">
+                    <i class="fa-solid fa-user-plus text-blue-500"></i>
+                    <span>Create User</span>
+                </h3>
+                <button onclick="closeUserModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+
+            <form id="user-form" onsubmit="saveUserForm(event)" class="space-y-4">
+                <input type="hidden" id="user-edit-id">
+                <div class="space-y-1.5">
+                    <label class="block text-xs font-semibold text-slate-400 uppercase">Username</label>
+                    <input type="text" id="user-username" required placeholder="client_bot" class="w-full bg-slate-950 border border-slate-800 px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500">
+                </div>
+                <div class="space-y-1.5">
+                    <label class="block text-xs font-semibold text-slate-400 uppercase">Password <span id="password-hint" class="text-[10px] text-slate-500 normal-case"></span></label>
+                    <input type="text" id="user-password" placeholder="password123" class="w-full bg-slate-950 border border-slate-800 px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500">
+                </div>
+                <div class="space-y-1.5">
+                    <label class="block text-xs font-semibold text-slate-400 uppercase">Role</label>
+                    <select id="user-role" onchange="onRoleChange()" class="w-full bg-slate-950 border border-slate-800 px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500">
+                        <option value="user">User (Akses Terbatas)</option>
+                        <option value="admin">Admin (Full Akses)</option>
+                    </select>
+                </div>
+                <div class="space-y-1.5" id="user-duration-group">
+                    <label class="block text-xs font-semibold text-slate-400 uppercase">Masa Aktif Akun (Durasi Sewa)</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <select id="user-duration-preset" onchange="onDurationPresetChange()" class="w-full bg-slate-950 border border-slate-800 px-3 py-2.5 text-xs text-white focus:outline-none focus:border-blue-500">
+                            <option value="permanent">Permanen (Unlimited)</option>
+                            <option value="1">1 Hari</option>
+                            <option value="3">3 Hari</option>
+                            <option value="7">7 Hari (1 Minggu)</option>
+                            <option value="14">14 Hari (2 Minggu)</option>
+                            <option value="30" selected>30 Hari (1 Bulan)</option>
+                            <option value="custom">Custom (Isi Hari)...</option>
+                        </select>
+                        <input type="number" id="user-duration-days" value="30" min="0" placeholder="Hari (0 = Permanen)" class="w-full bg-slate-950 border border-slate-800 px-3 py-2.5 font-mono text-xs text-white focus:outline-none focus:border-blue-500">
+                    </div>
+                </div>
+                <div class="space-y-2" id="allowed-servers-container-wrapper">
+                    <label class="block text-xs font-semibold text-slate-400 uppercase">Allowed Servers (Opsional — bisa diatur nanti saat Create Server)</label>
+                    <div id="allowed-servers-checkboxes" class="bg-slate-950 border border-slate-800 p-3 max-h-36 overflow-y-auto space-y-2">
+                    </div>
+                </div>
+
+                <div class="flex justify-end space-x-3 pt-4 border-t border-slate-800">
+                    <button type="button" onclick="closeUserModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 text-xs font-semibold transition">Cancel</button>
+                    <button type="submit" class="bg-blue-600 hover:bg-blue-500 text-white px-6 py-2.5 text-xs font-bold transition shadow-md shadow-blue-600/20">Save User</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL EDIT/NEW FILE -->
+    <div id="file-editor-modal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-4xl w-full shadow-2xl space-y-4 flex flex-col h-[85vh]">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 id="file-editor-title" class="text-base font-bold text-white flex items-center space-x-2">
+                    <i class="fa-solid fa-file-pen text-blue-500"></i>
+                    <span>Edit File</span>
+                </h3>
+                <button onclick="closeFileEditorModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <div class="flex items-center justify-between text-xs font-mono text-slate-400 bg-slate-950 px-3 py-2 rounded-xl border border-slate-800">
+                <span id="file-editor-path-label">/index.js</span>
+            </div>
+            <textarea id="file-editor-content" class="w-full flex-1 bg-[#060911] text-emerald-400 font-mono text-xs p-4 rounded-xl border border-slate-800 focus:outline-none focus:border-blue-500 resize-none leading-relaxed"></textarea>
+            <div class="flex justify-end space-x-3 pt-2">
+                <button onclick="closeFileEditorModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition">Cancel</button>
+                <button onclick="saveFileContent()" class="bg-blue-600 hover:bg-blue-500 text-white font-bold px-6 py-2.5 rounded-xl text-xs transition shadow-md shadow-blue-600/20">Simpan Perubahan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SCRIPT UTAMA -->
+    <script>
+let currentUser = null, servers = [], users = [], currentServerId = null, currentSubPath = '';
+let selectedFilePaths = new Set(), ws = null, pingInterval = null, reconnectTimer = null;
+try { const s = localStorage.getItem('imopanel_user'); if (s && s !== 'null') currentUser = JSON.parse(s); } catch (e) {}
+
+function apiFetch(url, opts = {}) {
+  const uid = currentUser ? (currentUser.id || currentUser.username) : '';
+  opts.headers = Object.assign({}, opts.headers || {}, { 'x-user-id': uid });
+  return fetch(url, opts);
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  renderAllTelemetryCharts();
+  if (currentUser && currentUser.username) { document.getElementById('login-overlay').classList.add('hidden'); initPanel(); }
+});
+
+function showToast(msg, type = 'success') {
+  const c = document.getElementById('toast-container'); if (!c) return;
+  const t = document.createElement('div');
+  t.className = `${type === 'success' ? 'bg-emerald-600 border-emerald-500' : 'bg-rose-600 border-rose-500'} text-white px-4 py-3 shadow-xl border text-xs font-medium pointer-events-auto`;
+  t.textContent = msg; c.appendChild(t); setTimeout(() => t.remove(), 3000);
+}
+
+async function handleLogin(e) {
+  if (e) e.preventDefault();
+  const username = document.getElementById('login-username').value.trim(), password = document.getElementById('login-password').value;
+  try {
+    let r = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
+    if (r.status === 404) r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Username atau password salah');
+    currentUser = d.user || { username, role: 'user', allowedServers: [] };
+    localStorage.setItem('imopanel_user', JSON.stringify(currentUser));
+    document.getElementById('login-overlay').classList.add('hidden');
+    showToast('Selamat datang, ' + currentUser.username);
+    initPanel();
+  } catch (err) { showToast(err.message || 'Login gagal', 'error'); }
+  return false;
+}
+
+function logout() { localStorage.removeItem('imopanel_user'); currentUser = null; if (ws) try { ws.close(); } catch (e) {} document.getElementById('login-overlay').classList.remove('hidden'); }
+
+async function syncUserSession() {
+  if (!currentUser) return;
+  try {
+    const r = await apiFetch('/api/auth/session/' + encodeURIComponent(currentUser.id || currentUser.username));
+    const d = await r.json();
+    if (d && d.valid === false) { showToast(d.reason || 'Sesi berakhir', 'error'); logout(); }
+    else if (d && d.valid && d.user) { currentUser = d.user; localStorage.setItem('imopanel_user', JSON.stringify(currentUser)); }
+  } catch (e) {}
+}
+
+function initPanel() {
+  const adm = currentUser.role === 'admin';
+  document.getElementById('nav-user-badge').textContent = currentUser.username + (adm ? ' (Admin)' : '');
+  document.getElementById('tab-btn-nodes').style.display = adm ? 'flex' : 'none';
+  document.getElementById('tab-btn-users').style.display = adm ? 'flex' : 'none';
+  document.getElementById('nav-create-btn').style.display = adm ? 'flex' : 'none';
+  syncUserSession().then(() => { fetchServers(); if (adm) fetchUsers(); });
+  connectWebSocket();
+  setInterval(() => { if (currentUser) syncUserSession().then(() => fetchServers()); }, 4000);
+}
+function switchTab(t) {
+  const adm = currentUser && currentUser.role === 'admin';
+  if ((t === 'nodes' || t === 'users') && !adm) t = 'servers';
+  ['page-servers', 'page-nodes', 'page-users', 'page-server-detail'].forEach(id => document.getElementById(id).classList.add('hidden'));
+  const off = 'px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center space-x-2 whitespace-nowrap';
+  const on = 'px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-blue-500 text-blue-400 flex items-center space-x-2 whitespace-nowrap';
+  ['tab-btn-servers', 'tab-btn-nodes', 'tab-btn-users'].forEach(id => document.getElementById(id).className = off);
+  if (t === 'servers') { document.getElementById('page-servers').classList.remove('hidden'); document.getElementById('tab-btn-servers').className = on; }
+  else if (t === 'nodes') { document.getElementById('page-nodes').classList.remove('hidden'); document.getElementById('tab-btn-nodes').className = on; fetchNodePorts(); }
+  else if (t === 'users') { document.getElementById('page-users').classList.remove('hidden'); document.getElementById('tab-btn-users').className = on; fetchUsers(); }
+  else if (t === 'detail') document.getElementById('page-server-detail').classList.remove('hidden');
+}
+
+async function fetchServers() {
+  if (!currentUser) return;
+  try {
+    const uid = encodeURIComponent(currentUser.id || currentUser.username);
+    const r = await apiFetch('/api/servers?userId=' + uid), all = await r.json();
+    servers = currentUser.role === 'admin' ? all : all.filter(s => (currentUser.allowedServers || []).includes(s.id) || s.owner === currentUser.username);
+    renderServersGrid();
+  } catch (e) {}
+}
+
+function renderServersGrid() {
+  const g = document.getElementById('servers-grid');
+  if (!servers.length) { g.innerHTML = '<div class="col-span-full bg-slate-900 border border-slate-800 p-10 text-center text-slate-400">Belum ada server yang ditugaskan ke akun ini.</div>'; return; }
+  g.innerHTML = servers.map(s => {
+    const on = s.status === 'online', samp = s.egg === 'samp';
+    const rp = Math.min(100, s.ramPercent || (s.ram > 0 ? ((s.ramUsed || 0) / s.ram) * 100 : 0)).toFixed(1);
+    const dp = Math.min(100, s.diskPercent || (s.disk > 0 ? ((s.diskUsed || 0) / s.disk) * 100 : 0)).toFixed(1);
+    return `<div class="bg-[#0f172a] border border-slate-800 p-5 shadow-lg space-y-4"><div class="flex items-center justify-between gap-2"><div class="min-w-0"><div class="flex items-center space-x-2"><h3 class="font-bold text-white text-base truncate">${s.name}</h3><span class="text-[9px] font-mono px-1.5 py-0.5 bg-slate-800 text-slate-300">${samp ? 'GTA SA:MP' : 'NODE.JS'}</span></div><p class="text-[11px] text-slate-400 font-mono truncate">127.0.0.1:${s.port} • CPU ${s.cpuLimit || 100}%</p></div><span class="px-2.5 py-0.5 text-[11px] font-bold border ${on ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border-rose-500/20'}">${on ? 'ONLINE' : 'OFFLINE'}</span></div><div class="space-y-1.5 text-[11px]"><div class="flex justify-between"><span class="text-slate-400">Memory</span><span class="text-white font-mono">${s.ramUsed || 0}/${s.ram || 512} MB (${rp}%)</span></div><div class="w-full bg-slate-950 h-1.5"><div class="bg-blue-500 h-full" style="width:${rp}%"></div></div><div class="flex justify-between"><span class="text-slate-400">Disk</span><span class="text-white font-mono">${s.diskUsed || 0}/${s.disk || 1000} MB (${dp}%)</span></div><div class="w-full bg-slate-950 h-1.5"><div class="bg-emerald-500 h-full" style="width:${dp}%"></div></div></div><div class="grid grid-cols-2 gap-2"><button onclick="openServerDetail('${s.id}','console')" class="bg-blue-600 hover:bg-blue-500 text-white font-semibold py-2 text-xs">Console</button><button onclick="openServerDetail('${s.id}','files')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold py-2 text-xs">File Manager</button></div></div>`;
+  }).join('');
+}
+
+function connectWebSocket() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(`${proto}//${location.host}`);
+  ws.onopen = () => {
+    const d = document.getElementById('ws-status-dot'); if (d) d.className = 'w-2 h-2 bg-emerald-500 animate-pulse shrink-0';
+    if (pingInterval) clearInterval(pingInterval);
+    pingInterval = setInterval(() => { if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'ping', clientTime: Date.now() })); }, 15000);
+  };
+  ws.onmessage = (ev) => {
+    try {
+      const d = JSON.parse(ev.data);
+      if (d.type === 'pong') { const ms = Date.now() - d.clientTime; document.getElementById('ping-display').textContent = ms + ' ms'; const sp = document.getElementById('stat-ping'); if (sp) sp.textContent = ms + ' ms'; setBar('bar-ping', Math.min(100, ms / 3), 'bg-emerald-400'); }
+      else if (d.type === 'log' && currentServerId === d.serverId) { const t = document.getElementById('terminal-output'); t.textContent += '\n' + d.message; t.scrollTop = t.scrollHeight; }
+      else if (d.type === 'stats' && currentServerId === d.serverId) updateServerStatsUI(d);
+    } catch (e) {}
+  };
+  ws.onclose = () => { if (reconnectTimer) clearTimeout(reconnectTimer); reconnectTimer = setTimeout(connectWebSocket, 2500); };
+}
+
+const telemetryMaxPts = 36;
+let cpuHistoryData = Array(telemetryMaxPts).fill(0), ramHistoryData = Array(telemetryMaxPts).fill(0), lastCpuMaxVal = 100, lastRamMaxVal = 512;
+function renderSvgTradingChart(svgId, arr, maxV, unit, col = '#3b82f6') {
+  const svg = document.getElementById(svgId); if (!svg) return;
+  const W = 460, H = 170, pL = 10, pR = 46, pT = 14, pB = 14, pW = W - pL - pR, pH = H - pT - pB, mx = Math.max(1, Number(maxV) || 100);
+  let out = `<defs><linearGradient id="${svgId}_g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${col}" stop-opacity="0.22"/><stop offset="100%" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>`;
+  for (let gy = 0; gy <= 2; gy++) { const y = (pT + (pH / 2) * gy).toFixed(1); out += `<line x1="${pL}" y1="${y}" x2="${pL + pW}" y2="${y}" stroke="#1e293b" stroke-dasharray="3 3"/><text x="${pL + pW + 6}" y="${Number(y) + 3}" fill="#64748b" font-size="10">${Math.round(mx - (mx / 2) * gy)}${unit}</text>`; }
+  const pts = arr.map((v, i) => ({ x: pL + (i / (arr.length - 1)) * pW, y: pT + pH - (Math.min(mx, Math.max(0, Number(v) || 0)) / mx) * pH }));
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 1; i < pts.length; i++) { const cx = ((pts[i - 1].x + pts[i].x) / 2).toFixed(1); d += ` C ${cx} ${pts[i - 1].y.toFixed(1)}, ${cx} ${pts[i].y.toFixed(1)}, ${pts[i].x.toFixed(1)} ${pts[i].y.toFixed(1)}`; }
+  const end = pts[pts.length - 1];
+  out += `<path d="${d} L ${end.x.toFixed(1)} ${pT + pH} L ${pts[0].x.toFixed(1)} ${pT + pH} Z" fill="url(#${svgId}_g)"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2.2"/><circle cx="${end.x.toFixed(1)}" cy="${end.y.toFixed(1)}" r="3.5" fill="${col}"/>`;
+  svg.innerHTML = out;
+}
+function renderAllTelemetryCharts() { renderSvgTradingChart('cpuTelemetrySvg', cpuHistoryData, lastCpuMaxVal, '%', '#3b82f6'); renderSvgTradingChart('ramTelemetrySvg', ramHistoryData, lastRamMaxVal, '', '#10b981'); }
+function resetRealtimeCharts(c, r) { lastCpuMaxVal = c || 100; lastRamMaxVal = r || 512; cpuHistoryData = Array(telemetryMaxPts).fill(0); ramHistoryData = Array(telemetryMaxPts).fill(0); renderAllTelemetryCharts(); }
+function setBar(id, pct, def) { const el = document.getElementById(id); if (!el) return; const v = Math.min(100, Math.max(0, pct)); el.style.width = v + '%'; el.className = (v >= 78 ? 'bg-rose-500' : v >= 45 ? 'bg-amber-500' : def) + ' h-full transition-all'; }
+function updateServerStatsUI(d) {
+  const sb = document.getElementById('detail-server-status');
+  if (sb) sb.innerHTML = d.status === 'online' ? '<span class="w-2 h-2 bg-emerald-400 animate-pulse"></span><span>ONLINE</span>' : '<span class="w-2 h-2 bg-rose-400"></span><span>OFFLINE</span>';
+  const cM = Number(d.cpuLimit) || 100, rM = Number(d.ramLimitMb) || 512, cV = Number(d.cpuPercent) || 0, rV = Number(d.ramUsedMb) || 0;
+  lastCpuMaxVal = cM; lastRamMaxVal = rM;
+  document.getElementById('stat-cpu').textContent = cV.toFixed(1) + '% / ' + cM + '%';
+  document.getElementById('stat-ram').textContent = `${d.ramUsedMb} MB (${d.ramPercent}%)`;
+  document.getElementById('stat-disk').textContent = `${d.diskUsedMb} MB (${d.diskPercent}%)`;
+  setBar('bar-cpu', cM > 0 ? (cV / cM) * 100 : 0, 'bg-emerald-500'); setBar('bar-ram', Number(d.ramPercent) || 0, 'bg-emerald-500'); setBar('bar-disk', Number(d.diskPercent) || 0, 'bg-blue-500');
+  const cb = document.getElementById('chart-cpu-badge'); if (cb) cb.textContent = cV.toFixed(1) + '% / ' + cM + '%';
+  const rb = document.getElementById('chart-ram-badge'); if (rb) rb.textContent = rV + ' / ' + rM + ' MB';
+  cpuHistoryData.push(cV); if (cpuHistoryData.length > telemetryMaxPts) cpuHistoryData.shift();
+  ramHistoryData.push(rV); if (ramHistoryData.length > telemetryMaxPts) ramHistoryData.shift();
+  renderAllTelemetryCharts();
+}
+async function openServerDetail(id, sub = 'console') {
+  currentServerId = id; const s = servers.find(x => x.id === id); if (!s) return;
+  document.getElementById('detail-server-name').textContent = s.name;
+  document.getElementById('detail-server-port').textContent = s.port;
+  document.getElementById('detail-server-id').textContent = s.id;
+  const adm = currentUser.role === 'admin';
+  document.getElementById('edit-server-egg').value = s.egg || 'nodejs';
+  document.getElementById('edit-startup-cmd').value = s.startup || (s.egg === 'samp' ? './samp03svr' : 'node index.js');
+  document.getElementById('edit-cpu-limit').value = s.cpuLimit || 100;
+  document.getElementById('edit-ram-limit').value = s.ram || 512;
+  document.getElementById('edit-disk-limit').value = s.disk || 1000;
+  ['edit-cpu-limit', 'edit-ram-limit', 'edit-disk-limit'].forEach(k => document.getElementById(k).disabled = !adm);
+  document.getElementById('admin-limits-actions').style.display = adm ? 'flex' : 'none';
+  document.getElementById('limits-lock-badge').textContent = adm ? 'Admin Editable' : 'Terkunci (Khusus Admin)';
+  resetRealtimeCharts(s.cpuLimit || 100, s.ram || 512); renderServerPortsUI(s);
+  switchTab('detail'); switchServerSubTab(sub);
+  try { const r = await apiFetch(`/api/servers/${id}/logs`), d = await r.json(), t = document.getElementById('terminal-output'); t.textContent = (d.logs && d.logs.length) ? d.logs.join('\n') : `[ImoPanel] Ready (${id})...\n`; t.scrollTop = t.scrollHeight; } catch (e) {}
+}
+
+function switchServerSubTab(sub) {
+  ['subpage-console', 'subpage-files', 'subpage-network', 'subpage-startup'].forEach(id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); });
+  const off = 'px-4 py-2 text-xs sm:text-sm font-semibold text-slate-400 hover:text-white flex items-center space-x-2 whitespace-nowrap';
+  const on = 'px-4 py-2 text-xs sm:text-sm font-semibold bg-blue-600 text-white flex items-center space-x-2 whitespace-nowrap';
+  ['subtab-btn-console', 'subtab-btn-files', 'subtab-btn-network', 'subtab-btn-startup'].forEach(id => { const e = document.getElementById(id); if (e) e.className = off; });
+  if (sub === 'console') { document.getElementById('subpage-console').classList.remove('hidden'); document.getElementById('subtab-btn-console').className = on; renderAllTelemetryCharts(); }
+  else if (sub === 'files') { document.getElementById('subpage-files').classList.remove('hidden'); document.getElementById('subtab-btn-files').className = on; fetchFiles(currentSubPath); }
+  else if (sub === 'network') { document.getElementById('subpage-network').classList.remove('hidden'); document.getElementById('subtab-btn-network').className = on; const s = servers.find(x => x.id === currentServerId); if (s) renderServerPortsUI(s); }
+  else if (sub === 'startup') { document.getElementById('subpage-startup').classList.remove('hidden'); document.getElementById('subtab-btn-startup').className = on; }
+}
+
+function onEditEggChange() { const eg = document.getElementById('edit-server-egg').value; document.getElementById('edit-startup-cmd').value = eg === 'samp' ? './samp03svr' : 'node index.js'; }
+function clearConsoleLogs() { document.getElementById('terminal-output').textContent = '[ImoPanel] Cleared.\n'; }
+function handleTerminalKey(e) { if (e.key === 'Enter') sendTerminalCommand(); }
+function sendTerminalCommand() { const inp = document.getElementById('terminal-input'), cmd = inp.value.trim(); if (!cmd || !currentServerId) return; if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'command', serverId: currentServerId, command: cmd })); else apiFetch(`/api/servers/${currentServerId}/command`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command: cmd }) }); inp.value = ''; }
+async function controlActiveServer(act) { if (!currentServerId) return; const r = await apiFetch(`/api/servers/${currentServerId}/${act}`, { method: 'POST' }), d = await r.json(); showToast(d.success ? `Server ${act}` : (d.error || 'Gagal'), d.success ? 'success' : 'error'); }
+async function runNpmInstall() { if (!currentServerId) return; showToast('npm install...'); switchServerSubTab('console'); await apiFetch(`/api/servers/${currentServerId}/npm-install`, { method: 'POST' }); }
+
+async function fetchNodePorts() { const tb = document.getElementById('node-ports-tbody'); if (!tb) return; const r = await apiFetch('/api/ports'), d = await r.json(); tb.innerHTML = (d.allocations || []).map(x => `<tr><td class="p-2.5 text-slate-300">127.0.0.1</td><td class="p-2.5 text-white font-bold">${x.port}</td><td class="p-2.5">${x.listening ? '<span class="text-emerald-400">LISTENING</span>' : '<span class="text-slate-400">OPEN</span>'}</td><td class="p-2.5">${x.assignedServer ? x.assignedServer.name : '-'}</td><td class="p-2.5 text-right">${x.assignedServer ? 'IN USE' : `<button onclick="deleteNodePort(${x.port})" class="text-rose-400 px-2 py-0.5 border border-rose-800">Hapus</button>`}</td></tr>`).join(''); }
+async function addNodePort(e) { if (e) e.preventDefault(); const inp = document.getElementById('node-new-port-input'); const r = await apiFetch('/api/ports', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ portInput: inp.value.trim() }) }), d = await r.json(); if (d.success) { showToast('Port ditambahkan'); inp.value = ''; fetchNodePorts(); } else showToast(d.error || 'Gagal', 'error'); return false; }
+async function deleteNodePort(p) { const r = await apiFetch('/api/ports/' + p, { method: 'DELETE' }), d = await r.json(); if (d.success) { showToast('Port dihapus'); fetchNodePorts(); } else showToast(d.error || 'Gagal', 'error'); }
+
+function renderServerPortsUI(s) {
+  const c = document.getElementById('server-ports-list'), f = document.getElementById('server-add-port-form'); if (!c) return;
+  const adm = currentUser && currentUser.role === 'admin'; if (f) f.style.display = adm ? 'flex' : 'none';
+  const list = Array.isArray(s.ports) && s.ports.length ? Array.from(new Set([Number(s.port), ...s.ports.map(Number)])) : [Number(s.port)];
+  c.innerHTML = list.map(p => `<div class="bg-[#060911] border border-slate-800 p-4 flex items-center justify-between"><div><span class="font-mono text-sm font-bold text-white">127.0.0.1:${p}</span> ${Number(s.port) === p ? '<span class="text-[10px] px-1.5 py-0.5 bg-blue-600/20 text-blue-400 border border-blue-500/40">PRIMARY</span>' : ''}</div><div class="space-x-1"><button onclick="navigator.clipboard&&navigator.clipboard.writeText('127.0.0.1:${p}');showToast('IP:Port disalin')" class="text-[10px] px-2 py-1 bg-slate-800 text-slate-200">Copy</button>${adm && Number(s.port) !== p ? `<button onclick="setPrimaryServerPort(${p})" class="text-[10px] px-2 py-1 bg-emerald-950 text-emerald-400 border border-emerald-700">Primary</button><button onclick="removeServerPort(${p})" class="text-[10px] px-2 py-1 bg-rose-950 text-rose-400 border border-rose-700">Hapus</button>` : ''}</div></div>`).join('');
+}
+async function addServerPort(e) { if (e) e.preventDefault(); const p = parseInt(document.getElementById('server-new-port-input').value, 10), mk = document.getElementById('server-new-port-primary').checked; const r = await apiFetch(`/api/servers/${currentServerId}/ports`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ port: p, makePrimary: mk }) }), d = await r.json(); if (d.success) { showToast('Port ditambahkan'); await fetchServers(); const s = servers.find(x => x.id === currentServerId); if (s) { document.getElementById('detail-server-port').textContent = s.port; renderServerPortsUI(s); } } else showToast(d.error || 'Gagal', 'error'); return false; }
+async function setPrimaryServerPort(p) { const r = await apiFetch(`/api/servers/${currentServerId}/ports/primary`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ port: p }) }), d = await r.json(); if (d.success) { showToast('Primary port diubah'); await fetchServers(); const s = servers.find(x => x.id === currentServerId); if (s) { document.getElementById('detail-server-port').textContent = s.port; renderServerPortsUI(s); } } }
+async function removeServerPort(p) { const r = await apiFetch(`/api/servers/${currentServerId}/ports/${p}`, { method: 'DELETE' }), d = await r.json(); if (d.success) { showToast('Port dilepas'); await fetchServers(); const s = servers.find(x => x.id === currentServerId); if (s) renderServerPortsUI(s); } else showToast(d.error || 'Gagal', 'error'); }
+
+async function fetchFiles(sub) { currentSubPath = sub; document.getElementById('current-path-display').textContent = '/' + sub; const r = await apiFetch(`/api/servers/${currentServerId}/files?path=${encodeURIComponent(sub)}`); renderFileTable(await r.json()); }
+function renderFileTable(items) {
+  const tb = document.getElementById('file-list-tbody'); let h = '';
+  if (currentSubPath !== '') { const up = currentSubPath.split('/').slice(0, -1).join('/'); h += `<tr class="cursor-pointer" onclick="fetchFiles('${up}')"><td class="p-3"></td><td class="p-3 text-blue-400">.. (Up)</td><td class="p-3">-</td><td class="p-3">-</td><td></td></tr>`; }
+  items.forEach(it => { const fp = currentSubPath ? `${currentSubPath}/${it.name}` : it.name; h += `<tr class="hover:bg-slate-900"><td class="p-3 text-center"><input type="checkbox" value="${fp}" onchange="toggleFileCheckbox(this)" class="file-checkbox"></td><td class="p-3 text-white cursor-pointer" onclick="${it.isDirectory ? `fetchFiles('${fp}')` : `openFileEditor('${fp}')`}">${it.name}</td><td class="p-3 text-slate-400 text-[11px]">${it.isDirectory ? '-' : (it.size / 1024).toFixed(1) + ' KB'}</td><td class="p-3 text-slate-400 text-[11px]">${new Date(it.mtime).toLocaleString()}</td><td class="p-3 text-right space-x-1">${it.name.endsWith('.zip') ? `<button onclick="extractZipFile('${fp}')" class="text-purple-400 px-2 py-1 border border-purple-800">Extract</button>` : ''}<button onclick="deleteSingleFile('${fp}')" class="text-rose-400 px-2 py-1 border border-rose-800">Del</button></td></tr>`; });
+  tb.innerHTML = h || '<tr><td colspan="5" class="p-6 text-center text-slate-500">Kosong</td></tr>';
+}
+function toggleFileCheckbox(c) { if (c.checked) selectedFilePaths.add(c.value); else selectedFilePaths.delete(c.value); }
+function toggleSelectAllFiles(m) { document.querySelectorAll('.file-checkbox').forEach(b => { b.checked = m.checked; if (m.checked) selectedFilePaths.add(b.value); else selectedFilePaths.delete(b.value); }); }
+async function openFileEditor(fp) { const r = await apiFetch(`/api/servers/${currentServerId}/files/content?path=${encodeURIComponent(fp)}`), d = await r.json(); document.getElementById('file-editor-path-label').textContent = fp; document.getElementById('file-editor-content').value = d.content || ''; document.getElementById('file-editor-modal').classList.remove('hidden'); }
+function closeFileEditorModal() { document.getElementById('file-editor-modal').classList.add('hidden'); }
+async function saveFileContent() { const fp = document.getElementById('file-editor-path-label').textContent, content = document.getElementById('file-editor-content').value; const r = await apiFetch(`/api/servers/${currentServerId}/files/content`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: fp, content }) }), d = await r.json(); if (d.success) { showToast('Tersimpan'); closeFileEditorModal(); } }
+async function openNewFileModal() { const n = prompt('Nama file:'); if (!n) return; const fp = currentSubPath ? `${currentSubPath}/${n}` : n; await apiFetch(`/api/servers/${currentServerId}/files/content`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: fp, content: '' }) }); fetchFiles(currentSubPath); openFileEditor(fp); }
+async function openNewFolderModal() { const n = prompt('Nama folder:'); if (!n) return; const fp = currentSubPath ? `${currentSubPath}/${n}` : n; await apiFetch(`/api/servers/${currentServerId}/files/folder`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: fp }) }); fetchFiles(currentSubPath); }
+async function handleFileUpload(inp) { if (!inp.files.length) return; const fd = new FormData(); for (const f of inp.files) fd.append('files', f); fd.append('path', currentSubPath); const r = await apiFetch(`/api/servers/${currentServerId}/files/upload`, { method: 'POST', body: fd }), d = await r.json(); if (d.success) { showToast('Upload selesai'); fetchFiles(currentSubPath); } }
+async function extractZipFile(zp) { const r = await apiFetch(`/api/servers/${currentServerId}/files/extract`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: zp, currentPath: currentSubPath }) }), d = await r.json(); if (d.success) { showToast('Extract selesai'); fetchFiles(currentSubPath); } }
+async function archiveSelectedFiles() { if (!selectedFilePaths.size) return; const r = await apiFetch(`/api/servers/${currentServerId}/files/archive`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paths: Array.from(selectedFilePaths), currentPath: currentSubPath }) }), d = await r.json(); if (d.success) { showToast('Zip dibuat'); selectedFilePaths.clear(); fetchFiles(currentSubPath); } }
+async function deleteSingleFile(fp) { if (!confirm('Hapus ' + fp + '?')) return; await apiFetch(`/api/servers/${currentServerId}/files?path=${encodeURIComponent(fp)}`, { method: 'DELETE' }); fetchFiles(currentSubPath); }
+async function deleteSelectedFiles() { for (const p of selectedFilePaths) await apiFetch(`/api/servers/${currentServerId}/files?path=${encodeURIComponent(p)}`, { method: 'DELETE' }); selectedFilePaths.clear(); fetchFiles(currentSubPath); }
+
+async function saveServerStartupSettings(e) {
+  e.preventDefault(); const adm = currentUser && currentUser.role === 'admin';
+  const body = { egg: document.getElementById('edit-server-egg').value, startup: document.getElementById('edit-startup-cmd').value };
+  if (adm) { body.cpuLimit = document.getElementById('edit-cpu-limit').value; body.ram = document.getElementById('edit-ram-limit').value; body.disk = document.getElementById('edit-disk-limit').value; }
+  const r = await apiFetch(`/api/servers/${currentServerId}/startup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), d = await r.json();
+  if (d.success) { showToast('Konfigurasi disimpan'); fetchServers(); } else showToast(d.error || 'Gagal', 'error');
+}
+async function deleteActiveServer() { if (!confirm('Hapus server ini?')) return; const r = await apiFetch(`/api/servers/${currentServerId}`, { method: 'DELETE' }), d = await r.json(); if (d.success) { showToast('Server dihapus'); switchTab('servers'); fetchServers(); } }
+
+async function fetchUsers() { const r = await apiFetch('/api/users'); users = await r.json(); renderUsersGrid(); }
+function renderUsersGrid() {
+  document.getElementById('users-grid').innerHTML = users.map(u => {
+    const adm = u.role === 'admin'; let exp = '<span class="text-[10px] font-mono px-2 py-0.5 bg-emerald-950/60 text-emerald-400 border border-emerald-700/50">PERMANEN</span>';
+    if (!adm && u.expiresAt) { const d = Math.ceil((Number(u.expiresAt) - Date.now()) / 86400000); exp = d <= 0 ? '<span class="text-[10px] font-mono px-2 py-0.5 bg-rose-950 text-rose-400 border border-rose-700">EXPIRED</span>' : `<span class="text-[10px] font-mono px-2 py-0.5 bg-blue-950 text-blue-400 border border-blue-700">SISA ${d} HARI</span>`; }
+    return `<div class="bg-[#111827] border border-[#2d3748] p-5 space-y-3"><div class="flex justify-between"><div><h3 class="font-bold text-white">${u.username}</h3><p class="text-xs text-slate-400 font-mono">${u.id}</p></div><div class="flex flex-col items-end space-y-1"><span class="text-[10px] font-bold px-2 py-0.5 border border-slate-700 text-slate-300">${u.role.toUpperCase()}</span>${exp}</div></div><div class="bg-[#1e293b] p-3 text-xs text-slate-200 font-mono">${adm ? 'Full Akses Admin' : ((u.serverNames && u.serverNames.length) ? u.serverNames.join(', ') : 'Belum ada server')}</div><div class="grid grid-cols-3 gap-2"><button onclick="openEditUserModal('${u.id}')" class="bg-blue-600 text-white py-1.5 text-xs font-bold">Edit</button><button onclick="resetUserPasswordModal('${u.id}','${u.username}')" class="bg-amber-600 text-white py-1.5 text-xs font-bold">Pass</button><button onclick="deleteUser('${u.id}','${u.username}')" class="bg-rose-600/20 text-rose-400 border border-rose-500/30 py-1.5 text-xs font-bold">Hapus</button></div></div>`;
+  }).join('');
+}
+function onDurationPresetChange() { const p = document.getElementById('user-duration-preset').value, inp = document.getElementById('user-duration-days'); if (p === 'permanent') { inp.value = 0; inp.disabled = true; } else { inp.disabled = false; if (p !== 'custom') inp.value = p; } }
+function onRoleChange() { const r = document.getElementById('user-role').value; document.getElementById('allowed-servers-container-wrapper').style.display = r === 'admin' ? 'none' : 'block'; const dg = document.getElementById('user-duration-group'); if (dg) dg.style.display = r === 'admin' ? 'none' : 'block'; }
+function openCreateUserModal() { document.getElementById('user-edit-id').value = ''; document.getElementById('user-username').value = ''; document.getElementById('user-username').disabled = false; document.getElementById('user-password').value = ''; document.getElementById('user-role').value = 'user'; document.getElementById('user-duration-preset').value = '30'; document.getElementById('user-duration-days').value = '30'; document.getElementById('user-duration-days').disabled = false; onRoleChange(); renderUserServerCheckboxes([]); document.getElementById('user-modal').classList.remove('hidden'); }
+function openEditUserModal(id) { const u = users.find(x => x.id === id); if (!u) return; document.getElementById('user-edit-id').value = u.id; document.getElementById('user-username').value = u.username; document.getElementById('user-username').disabled = true; document.getElementById('user-password').value = ''; document.getElementById('user-role').value = u.role; document.getElementById('user-duration-preset').value = u.expiresAt ? 'custom' : 'permanent'; document.getElementById('user-duration-days').value = u.expiresAt ? Math.max(1, Math.ceil((Number(u.expiresAt) - Date.now()) / 86400000)) : 0; document.getElementById('user-duration-days').disabled = !u.expiresAt; onRoleChange(); renderUserServerCheckboxes(u.allowedServers || []); document.getElementById('user-modal').classList.remove('hidden'); }
+async function renderUserServerCheckboxes(al) { const c = document.getElementById('allowed-servers-checkboxes'), r = await apiFetch('/api/servers'), all = await r.json(); c.innerHTML = all.length ? all.map(s => `<label class="flex items-center space-x-2 text-xs text-slate-200"><input type="checkbox" name="allowed_server_cb" value="${s.id}" ${al.includes(s.id) ? 'checked' : ''}><span>${s.name} (${s.id})</span></label>`).join('') : '<span class="text-xs text-slate-500">Belum ada server</span>'; }
+function closeUserModal() { document.getElementById('user-modal').classList.add('hidden'); }
+async function saveUserForm(e) { e.preventDefault(); const eid = document.getElementById('user-edit-id').value, username = document.getElementById('user-username').value, password = document.getElementById('user-password').value, role = document.getElementById('user-role').value, durationDays = document.getElementById('user-duration-days').value; const allowedServers = role === 'user' ? Array.from(document.querySelectorAll('input[name="allowed_server_cb"]:checked')).map(x => x.value) : []; const r = await apiFetch(eid ? `/api/users/${eid}` : '/api/users', { method: eid ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password, role, allowedServers, durationDays }) }), d = await r.json(); if (d.success) { showToast('User disimpan'); closeUserModal(); fetchUsers(); } else showToast(d.error || 'Gagal', 'error'); }
+async function resetUserPasswordModal(id, n) { const p = prompt('Password baru ' + n + ':'); if (!p) return; const r = await apiFetch(`/api/users/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: p }) }), d = await r.json(); if (d.success) showToast('Password direset'); }
+async function deleteUser(id, n) { if (n === 'admin' || !confirm('Hapus ' + n + '?')) return; const r = await apiFetch(`/api/users/${id}`, { method: 'DELETE' }), d = await r.json(); if (d.success) { showToast('User dihapus'); fetchUsers(); } }
+function onCreateEggChange() { const eg = document.getElementById('create-egg').value; document.getElementById('create-startup').value = eg === 'samp' ? './samp03svr' : 'node index.js'; document.getElementById('create-ram').value = eg === 'samp' ? 1024 : 512; document.getElementById('create-disk').value = eg === 'samp' ? 2500 : 1000; }
+async function openCreateModal() { document.getElementById('create-modal').classList.remove('hidden'); const sel = document.getElementById('create-owner'); if (currentUser.role !== 'admin') { document.getElementById('create-owner-group').style.display = 'none'; return; } document.getElementById('create-owner-group').style.display = 'block'; const r = await apiFetch('/api/users'), list = await r.json(); sel.innerHTML = list.map(u => `<option value="${u.username}">${u.username} (${u.role})</option>`).join(''); sel.value = currentUser.username; }
+function closeCreateModal() { document.getElementById('create-modal').classList.add('hidden'); }
+async function createServer(e) { e.preventDefault(); const p = { name: document.getElementById('create-name').value, egg: document.getElementById('create-egg').value, startup: document.getElementById('create-startup').value, port: document.getElementById('create-port').value, cpuLimit: document.getElementById('create-cpu').value, ram: document.getElementById('create-ram').value, disk: document.getElementById('create-disk').value, owner: currentUser.role === 'admin' ? document.getElementById('create-owner').value : currentUser.username }; const r = await apiFetch('/api/servers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) }), d = await r.json(); if (d.success) { showToast('Server dibuat!'); closeCreateModal(); fetchServers(); if (currentUser.role === 'admin') fetchUsers(); } else showToast(d.error || 'Gagal', 'error'); }
+
+</script>
+<script src="/bridge-ui.js"></script>
+<script src="/upload-port-ui.js"></script>
+<script src="/ptero-plus-ui.js"></script>
+<script src="/samp-log-ui.js"></script>
+<script src="/allocation-ui.js"></script>
+<script src="/ptero-metrics-ui.js"></script>
+</body>
+</html>

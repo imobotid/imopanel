@@ -1,0 +1,10 @@
+node_modules/
+servers/
+data.json
+fqdn.json
+allocations.json
+.env*
+*.bak*
+*.tmp*
+*.log
+*.zip
