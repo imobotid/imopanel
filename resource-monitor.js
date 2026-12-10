@@ -12,7 +12,7 @@ if(!u.startsWith("/api/ptero/"))return false;
 const parts=u.split("/"),act=parts[3],id=parts[4];
 const json=(c,o)=>{res.writeHead(c,{"Content-Type":"application/json"});res.end(JSON.stringify(o));};
 const readBody=()=>new Promise(r=>{let b="";req.on("data",c=>b+=c);req.on("end",()=>{try{r(JSON.parse(b||"{}"));}catch(e){r({});}});});
-if(req.method==="GET"&&act==="my-servers"){const d=readData(),un=String(qs.get("user")||"").trim().toLowerCase(),usr=getList(d.users).find(x=>String(x.username||x.name||"").toLowerCase()===un),adm=usr?(usr.role==="admin"||usr.isAdmin===true||un==="admin"):(un==="admin"),srvs=getList(d.servers);if(adm){json(200,{isAdmin:true,allowedIds:srvs.map(s=>String(s.id))});return true;}const own=srvs.filter(s=>{const o=String(s.owner||s.user||s.username||s.ownerId||"").toLowerCase(),ul=Array.isArray(usr&&usr.servers)?usr.servers.map(String):[];return(un&&o===un)||ul.includes(String(s.id));}).map(s=>String(s.id));json(200,{isAdmin:false,allowedIds:own});return true;}
+if(req.method==="GET"&&act==="my-servers"){json(200,require("./my-servers-helper")(readData(),String(qs.get("user")||"").trim().toLowerCase()));return true;}
 const d=readData(),s=findSrv(d,id);if(!s){json(404,{error:"Server tidak ditemukan"});return true;}
 const sp=path.join(SRV_DIR,String(s.id));
 if(req.method==="GET"&&act==="metrics"){const st=procStats(sp),used=+(dirSize(sp)/1048576).toFixed(1);json(200,{...st,cpuLimit:Number(s.cpu||s.cpuLimit||100),ramLimitMb:Number(s.ram||s.memory||512),diskUsedMb:used,diskLimitMb:Number(s.diskLimit||2048),startupCmd:s.startupCmd||s.startCmd||"",autoRestart:!!s.autoRestart,schedules:s.schedules||[]});return true;}
