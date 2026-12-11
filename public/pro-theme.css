@@ -1,0 +1,17 @@
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap");
+:root{--bg-main:#09090b;--bg-card:#111114;--bg-elev:#18181c;--bd-sub:rgba(255,255,255,.08);--bd-hi:rgba(255,255,255,.15);--tx-main:#fafafa;--tx-muted:#a1a1aa;--ac-pri:#f59e0b;--ac-ok:#10b981;--ac-err:#ef4444}
+html,body{background:radial-gradient(circle at 15% 0%,#16161d 0%,#09090b 52%)!important;color:var(--tx-main)!important;font-family:"Plus Jakarta Sans",system-ui,-apple-system,sans-serif!important;-webkit-font-smoothing:antialiased;letter-spacing:-.01em}
+code,pre,textarea,.font-mono{font-family:"JetBrains Mono",ui-monospace,monospace!important}
+header,nav{background:rgba(12,12,15,.82)!important;backdrop-filter:blur(14px)!important;-webkit-backdrop-filter:blur(14px)!important;border-bottom:1px solid var(--bd-sub)!important}
+div[class*="bg-slate-"],div[class*="bg-gray-"],section[class*="bg-slate-"],.card{background:linear-gradient(180deg,rgba(24,24,28,.92),rgba(17,17,20,.96))!important;border:1px solid var(--bd-sub)!important;border-radius:12px!important;box-shadow:0 8px 24px -8px rgba(0,0,0,.65)!important}
+button{border-radius:8px!important;font-weight:600!important;letter-spacing:-.005em;transition:all .16s ease!important}
+button:active{transform:scale(.97)}
+input,select,textarea{background:#0c0c0f!important;border:1px solid var(--bd-hi)!important;border-radius:8px!important;color:var(--tx-main)!important;transition:border-color .15s ease,box-shadow .15s ease}
+input:focus,select:focus,textarea:focus{outline:none!important;border-color:var(--ac-pri)!important;box-shadow:0 0 0 3px rgba(245,158,11,.15)!important}
+table{border-collapse:separate!important;border-spacing:0!important;width:100%}
+thead th{background:#141418!important;color:var(--tx-muted)!important;font-size:11px!important;text-transform:uppercase;letter-spacing:.06em;border-bottom:1px solid var(--bd-hi)!important;padding:11px 12px!important}
+tbody tr{transition:background .14s ease}
+tbody tr:hover td{background:rgba(255,255,255,.03)!important}
+tbody td{border-bottom:1px solid var(--bd-sub)!important;padding:11px 12px!important;font-size:13px!important}
+table th:last-child,table td:last-child{background:#111114!important;border-left:1px solid var(--bd-sub)!important}
+::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:#27272a;border-radius:99px}
