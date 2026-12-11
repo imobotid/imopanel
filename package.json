@@ -1,7 +1,7 @@
 {
   "name": "imopanel",
   "version": "2.0.0",
-  "description": "Panel manajemen server VPS ringan berbasis Node.js sebagai alternatif Pterodactyl Panel tanpa Docker.",
+  "description": "ImoPanel WhatsApp Bot Manager 24/7",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
@@ -11,7 +11,5 @@
     "express": "^4.22.3",
     "multer": "^2.5.0",
     "ws": "^8.23.1"
-  },
-  "author": "imobotid",
-  "license": "MIT"
+  }
 }

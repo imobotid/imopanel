@@ -16,8 +16,8 @@ table{border-collapse:collapse!important;width:100%!important;background:var(--p
 thead th{background:var(--pt-hdr)!important;color:var(--pt-mut)!important;font-size:11px!important;font-weight:600!important;text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid var(--pt-bd)!important;padding:9px 8px!important;position:static!important}
 tbody td{border-bottom:1px solid rgba(255,255,255,.08)!important;padding:9px 8px!important;font-size:13px!important;position:static!important;background:transparent!important}
 tbody tr:hover td{background:rgba(255,255,255,.04)!important}
-.imo-stat-wrap{display:flex!important;align-items:center!important;gap:11px!important}
-.imo-stat-ico{width:38px;height:38px;min-width:38px;border-radius:5px;background:#2b3642;border:1px solid rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;color:#e2e8f0}
+
+
 .imo-dots-btn{background:transparent!important;color:#f1f5f9!important;border:none!important;padding:4px 10px!important;font-size:18px!important;font-weight:700!important;cursor:pointer;line-height:1}
 #imo-ctx-menu{position:fixed;min-width:170px;background:#ffffff;color:#1e293b;border:1px solid #cbd5e1;border-radius:5px;box-shadow:0 10px 25px rgba(0,0,0,.45);z-index:99999;padding:5px;display:none;font-family:"Inter",sans-serif}
 #imo-ctx-menu button{width:100%;text-align:left;background:transparent!important;border:none!important;color:#1e293b!important;padding:8px 11px!important;border-radius:4px!important;font-size:13px!important;font-weight:500!important;cursor:pointer;display:block}
