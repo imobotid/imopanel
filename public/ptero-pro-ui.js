@@ -28,7 +28,17 @@ document.addEventListener("click",e=>{
 },true);
 function applyProUI(){
   const hdr=document.querySelector("header");
-  if(hdr&&!hdr.dataset.imoHdrFix){hdr.dataset.imoHdrFix="1";[...hdr.querySelectorAll("button,a")].forEach(b=>{if(/logout|keluar/i.test((b.textContent||"")+(b.title||""))){b.style.cssText+=";display:inline-flex!important;align-items:center!important;flex-shrink:0!important;margin-left:auto!important;background:#334155!important;color:#f8fafc!important";if(window.innerWidth<520)b.textContent="Keluar";}});}
+  if(hdr){
+    hdr.querySelectorAll("span,small,div").forEach(el=>{if(el.children.length===0&&/PTERODACTYL\s*V/i.test(el.textContent||""))el.classList.add("imo-hide-mob");});
+    [...hdr.querySelectorAll("button,a")].forEach(b=>{
+      const t=(b.textContent||"").trim();
+      if(window.innerWidth<640&&/^\+\s*New Server$/i.test(t))b.textContent="+ Baru";
+      if(/logout|keluar/i.test(t+(b.title||""))){
+        b.style.cssText="display:inline-flex!important;align-items:center!important;justify-content:center!important;flex-shrink:0!important;background:#334155!important;color:#ffffff!important;border:1px solid #475569!important;padding:5px 9px!important;border-radius:4px!important;font-size:12px!important;cursor:pointer!important";
+        if(window.innerWidth<640&&t!=="Keluar")b.textContent="Keluar";
+      }
+    });
+  }
   const sm=(document.body.innerText||"").match(/ID:\s*(srv_[a-zA-Z0-9_-]+)/i);
   if(sm){const ipm=(document.body.innerText||"").match(/Alamat:\s*([\d.:]+)/i);if(ipm)sessionStorage.setItem("imo_srv_ip",ipm[1]);}
   else if(!restored&&sessionStorage.getItem("imo_srv_ip")){
@@ -37,9 +47,12 @@ function applyProUI(){
     if(card){const btn=[...card.querySelectorAll("button")].find(b=>/console/i.test(b.textContent||""));if(btn){restored=true;btn.click();if(stab&&!/konsol|console/i.test(stab))setTimeout(()=>{const tb=[...document.querySelectorAll("button,a")].find(x=>(x.textContent||"").trim().toLowerCase()===stab.toLowerCase());if(tb)tb.click();},250);}}
   }
   document.querySelectorAll("div").forEach(c=>{const tx=c.innerText||"";if(/\d+\.\d+\.\d+\.\d+:\d+/.test(tx)&&(tx.includes("ONLINE")||tx.includes("OFFLINE"))&&c.querySelector("button")&&c.children.length<=8){c.style.borderRight=tx.includes("ONLINE")?"4px solid #10b981":"4px solid #ef4444";}});
-  if(sm&&document.body.innerText.includes("Direktori :")){
-    const sid=sm[1],pm=(document.body.innerText||"").match(/Direktori\s*:\s*([^\n]+)/i),curDir=pm?pm[1].trim().replace(/^\/+|\/+$/g,""):"";
-    document.querySelectorAll("table").forEach(t=>{if((t.innerText||"").includes("NAMA FILE"))t.classList.add("imo-fm-table");});
+  if(sm){
+    const sid=sm[1],pm=(document.body.innerText||"").match(/(?:Direktori|Path|Folder)\s*:\s*([^\n]+)/i),curDir=pm?pm[1].trim().replace(/^\/+|\/+$/g,""):"";
+    document.querySelectorAll("table").forEach(t=>{
+      const hd=(t.querySelector("thead")?.innerText||"").toUpperCase();
+      if(hd.includes("NAMA")||(hd.includes("UKURAN")&&hd.includes("AKSI")))t.classList.add("imo-fm-table");
+    });
     document.querySelectorAll(".imo-fm-table tbody tr").forEach(row=>{
       const tds=row.querySelectorAll("td");if(tds[3]&&tds[3].textContent.includes("Invalid"))tds[3].textContent="—";
       if(row.dataset.imoDotsDone)return;
@@ -52,5 +65,5 @@ function applyProUI(){
     });
   }
 }
-setInterval(applyProUI,350);window.addEventListener("load",applyProUI);
+setInterval(applyProUI,300);window.addEventListener("load",applyProUI);
 })();
