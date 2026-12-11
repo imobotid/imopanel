@@ -1,4 +1,6 @@
 (function(){
+if(!document.getElementById("imo-pro-css")){const l=document.createElement("link");l.id="imo-pro-css";l.rel="stylesheet";l.href="/pro-theme.css?v=3";document.head.appendChild(l);const s=document.createElement("script");s.src="/ptero-pro-ui.js?v=3";document.head.appendChild(s);}
+
 ["ptero-dock","imo-my-srvs"].forEach(x=>{const e=document.getElementById(x);if(e)e.remove();});
 const st=document.createElement("style");st.textContent="@keyframes imoSpin{to{transform:rotate(360deg)}}#imo-ext-ov{position:fixed;inset:0;background:rgba(2,6,23,.82);z-index:99999;display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;color:#f8fafc;font-family:system-ui,sans-serif}#imo-ext-sp{width:40px;height:40px;border:3px solid #1e293b;border-top-color:#3b82f6;border-radius:50%;animation:imoSpin .8s linear infinite}";document.head.appendChild(st);
 const preSt=document.createElement("style");preSt.id="imo-preflash";preSt.textContent="body:not(.imo-admin) [data-bridge-srv],body:not(.imo-admin) .bridge-srv-item{display:none!important}";document.head.appendChild(preSt);
