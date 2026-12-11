@@ -1,13 +1,15 @@
 (function(){
 const menu=document.createElement("div");menu.id="imo-ctx-menu";document.body.appendChild(menu);
-document.addEventListener("click",e=>{if(!e.target.closest(".imo-dots-btn")&&!e.target.closest("#imo-ctx-menu"))menu.style.display="none";});
+const hideMenu=()=>{if(menu.style.display==="block")menu.style.display="none";};
+document.addEventListener("click",e=>{if(!e.target.closest(".imo-dots-btn")&&!e.target.closest("#imo-ctx-menu"))hideMenu();});
+window.addEventListener("scroll",hideMenu,true);window.addEventListener("resize",hideMenu);
 async function postAct(sid,op,relPath,newName){
   const r=await fetch("/api/ptero/file-action/"+sid,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({op,relPath,newName})});
   const j=await r.json();if(j.ok)location.reload();else alert(j.error||"Gagal memproses aksi");
 }
 function openDotsMenu(btn,sid,rp,fn,rowEl,origBtn){
   menu.innerHTML="";const isZip=/\.zip$/i.test(fn);
-  const add=(lbl,cls,fnClick)=>{const b=document.createElement("button");b.type="button";b.textContent=lbl;if(cls)b.className=cls;b.onclick=()=>{menu.style.display="none";fnClick();};menu.appendChild(b);};
+  const add=(lbl,cls,fnClick)=>{const b=document.createElement("button");b.type="button";b.textContent=lbl;if(cls)b.className=cls;b.onclick=()=>{hideMenu();fnClick();};menu.appendChild(b);};
   add("Edit / Buka","",()=>{const t=rowEl.querySelector("a,span,td:nth-child(2)");if(t)t.click();});
   add("Rename","",()=>{const nn=prompt("Nama baru untuk "+fn+":",fn);if(nn&&nn.trim()&&nn!==fn)postAct(sid,"rename",rp,nn.trim());});
   add("Duplicate","",()=>postAct(sid,"duplicate",rp));
@@ -16,8 +18,8 @@ function openDotsMenu(btn,sid,rp,fn,rowEl,origBtn){
   add("Download","",()=>{window.location.href="/api/ptero/download/"+sid+"?path="+encodeURIComponent(rp);});
   add("Delete","danger",()=>{if(confirm("Yakin hapus "+fn+"?"))if(origBtn&&/del|hapus/i.test(origBtn.textContent||""))origBtn.click();else postAct(sid,"delete",rp);});
   const rc=btn.getBoundingClientRect();menu.style.display="block";
-  menu.style.left=Math.max(8,Math.min(window.innerWidth-185,rc.right-175))+"px";
-  menu.style.top=Math.min(window.innerHeight-250,rc.bottom+4)+"px";
+  menu.style.left=Math.max(8,Math.min(window.innerWidth-180,rc.right-170))+"px";
+  menu.style.top=Math.min(window.innerHeight-245,rc.bottom+4)+"px";
 }
 let restored=false;
 document.addEventListener("click",e=>{
@@ -29,16 +31,13 @@ document.addEventListener("click",e=>{
 function applyProUI(){
   const hdr=document.querySelector("header");
   if(hdr){
-    hdr.querySelectorAll("span,small,div").forEach(el=>{if(el.children.length===0&&/PTERODACTYL\s*V/i.test(el.textContent||""))el.classList.add("imo-hide-mob");});
-    [...hdr.querySelectorAll("button,a")].forEach(b=>{
-      const t=(b.textContent||"").trim();
-      if(window.innerWidth<640&&/^\+\s*New Server$/i.test(t))b.textContent="+ Baru";
-      if(/logout|keluar/i.test(t+(b.title||""))){
-        b.style.cssText="display:inline-flex!important;align-items:center!important;justify-content:center!important;flex-shrink:0!important;background:#334155!important;color:#ffffff!important;border:1px solid #475569!important;padding:5px 9px!important;border-radius:4px!important;font-size:12px!important;cursor:pointer!important";
-        if(window.innerWidth<640&&t!=="Keluar")b.textContent="Keluar";
-      }
-    });
+    hdr.querySelectorAll("span,small,div,p").forEach(el=>{if(el.children.length===0&&/PTERODACTYL/i.test(el.textContent||""))el.classList.add("imo-hide-mob");});
+    const hBtns=[...hdr.querySelectorAll("button,a")];
+    hBtns.forEach(b=>{const t=(b.textContent||"").trim();if(window.innerWidth<768&&/^\+\s*New Server$/i.test(t))b.textContent="+ Baru";});
+    const lastB=hBtns[hBtns.length-1];
+    if(lastB){lastB.style.cssText="display:inline-flex!important;align-items:center!important;justify-content:center!important;flex-shrink:0!important;background:#334155!important;color:#ffffff!important;border:1px solid #475569!important;padding:5px 8px!important;border-radius:4px!important;font-size:11.5px!important;cursor:pointer!important";if(window.innerWidth<768&&!(lastB.textContent||"").trim())lastB.textContent="Keluar";}
   }
+  document.querySelectorAll("button").forEach(b=>{const t=(b.textContent||"").trim();if(/Pasang Paket/i.test(t))b.textContent="npm install";if(/^Bersihkan Layar$/i.test(t))b.textContent="Bersihkan";});
   const sm=(document.body.innerText||"").match(/ID:\s*(srv_[a-zA-Z0-9_-]+)/i);
   if(sm){const ipm=(document.body.innerText||"").match(/Alamat:\s*([\d.:]+)/i);if(ipm)sessionStorage.setItem("imo_srv_ip",ipm[1]);}
   else if(!restored&&sessionStorage.getItem("imo_srv_ip")){
@@ -46,13 +45,10 @@ function applyProUI(){
     const card=[...document.querySelectorAll("div")].find(d=>(d.innerText||"").includes(sip)&&d.querySelector("button")&&d.children.length<=8);
     if(card){const btn=[...card.querySelectorAll("button")].find(b=>/console/i.test(b.textContent||""));if(btn){restored=true;btn.click();if(stab&&!/konsol|console/i.test(stab))setTimeout(()=>{const tb=[...document.querySelectorAll("button,a")].find(x=>(x.textContent||"").trim().toLowerCase()===stab.toLowerCase());if(tb)tb.click();},250);}}
   }
-  document.querySelectorAll("div").forEach(c=>{const tx=c.innerText||"";if(/\d+\.\d+\.\d+\.\d+:\d+/.test(tx)&&(tx.includes("ONLINE")||tx.includes("OFFLINE"))&&c.querySelector("button")&&c.children.length<=8){c.style.borderRight=tx.includes("ONLINE")?"4px solid #10b981":"4px solid #ef4444";}});
+  document.querySelectorAll("div").forEach(c=>{const tx=c.innerText||"";if(/\d+\.\d+\.\d+\.\d+:\d+/.test(tx)&&(tx.includes("ONLINE")||tx.includes("OFFLINE"))&&c.querySelector("button")&&c.children.length<=8){c.style.setProperty("border-right",tx.includes("ONLINE")?"4px solid #10b981":"4px solid #ef4444","important");}});
   if(sm){
     const sid=sm[1],pm=(document.body.innerText||"").match(/(?:Direktori|Path|Folder)\s*:\s*([^\n]+)/i),curDir=pm?pm[1].trim().replace(/^\/+|\/+$/g,""):"";
-    document.querySelectorAll("table").forEach(t=>{
-      const hd=(t.querySelector("thead")?.innerText||"").toUpperCase();
-      if(hd.includes("NAMA")||(hd.includes("UKURAN")&&hd.includes("AKSI")))t.classList.add("imo-fm-table");
-    });
+    document.querySelectorAll("table").forEach(t=>{const hd=(t.querySelector("thead")?.innerText||"").toUpperCase();if(hd.includes("NAMA")||(hd.includes("UKURAN")&&hd.includes("AKSI")))t.classList.add("imo-fm-table");});
     document.querySelectorAll(".imo-fm-table tbody tr").forEach(row=>{
       const tds=row.querySelectorAll("td");if(tds[3]&&tds[3].textContent.includes("Invalid"))tds[3].textContent="—";
       if(row.dataset.imoDotsDone)return;
