@@ -29,6 +29,10 @@ Panel ini mendukung pengelolaan berbagai layanan dalam satu antarmuka web respon
 * **FQDN & Domain Dinamis:** Tautkan domain/subdomain dengan Nginx + SSL HTTPS otomatis, atau gunakan mode `localhost:3050` / IP VPS jika tanpa domain.
 * **Privasi & Keamanan Berlapis:** Informasi spesifikasi host VPS khusus Admin, anti brute-force login, rate limiter API, proteksi directory traversal, dan penyembunyian kredensial sensitif.
 
+* **Unduh File, Folder (.zip), & Backup Server:** Unduh file satuan, folder otomatis terkompresi `.zip`, maupun arsip backup penuh langsung dari Manajer File, lengkap dengan pencarian cepat file dan tombol salin log konsol.
+
+---
+
 ## Persyaratan Sistem
 
 * **OS:** Ubuntu 20.04 / 22.04 / 24.04 LTS atau Debian 11 / 12 (64-bit)
